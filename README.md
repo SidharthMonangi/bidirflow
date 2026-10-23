@@ -91,6 +91,8 @@ docs/            PATENT_DRAFT.md, PAPER.md, REVIEW3_PLAN.md
 docs/figures/    make_figures.py → filing/drawings.pdf + FIG1–4.png (B/W, A4), slides/*.png (colour)
 docs/slides/     Review3_BidirFlow.pptx (19 slides on the VIT template) — rebuild: deck_data.py, then
                  build_deck.py (needs python-pptx)
+docs/report/     BidirFlow_Project_Report.docx/.pdf (BCSE497J report on the VIT template); rebuild with
+                 .\docs\report\build.ps1 (Windows + Word + python-docx); content in REPORT_CONTENT.md
 legacy/          the original base-version demo (kept for comparison)
 ```
 
