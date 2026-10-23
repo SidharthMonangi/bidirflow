@@ -1,0 +1,11 @@
+# keep source line endings identical on every OS
+* text=auto eol=lf
+*.ps1 text eol=crlf
+
+# binary assets
+*.png binary
+*.jpg binary
+*.pdf binary
+*.pptx binary
+*.docx binary
+*.gz binary
