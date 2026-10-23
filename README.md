@@ -1,0 +1,108 @@
+# BidirFlow — real-time wash-trading, layering and circular-flow detection in fixed memory
+
+BidirFlow watches a live stream of value transfers (here: Ethereum mainnet stablecoin/WETH/WBTC
+transfers) and reports, in real time and in **fixed memory**:
+
+| tier | key | score | catches |
+|---|---|---|---|
+| edge | {account A, account B, token} | **R = 2·min(A→B, B→A)** | wash trading, round-tripping |
+| node | (account, token) | **P = 2·min(inflow, outflow)** | pass-through / layering / mule accounts |
+| cycle | top pass-through accounts | bottleneck of a directed 3–5 cycle | circular trading rings |
+
+The core idea is **R = M − |I|**, where M = total volume is tracked by a Count-Min Sketch and
+I = net signed flow (direction = sign) by a Count-Sketch on the same pair key. One-way flows,
+however large, score ≈ 0. Every score comes with a self-computed error bound and an empirical p-value.
+
+> **Patent pending — keep this repository private.** A patent application is being prepared
+> (`docs/PATENT_DRAFT.md`). Publishing the code, the paper or a public repo before the application is
+> filed can count as prior disclosure. All rights reserved; no open-source licence is granted.
+
+## Results on real Ethereum mainnet (12 h, 849,118 transfers, $61B; full details in [results/REPORT.md](results/REPORT.md))
+
+| | BidirFlow | exact (unbounded memory) | Count-Min volume | MIDAS-R |
+|---|---|---|---|---|
+| wash-pair AP (contracts excluded, 5 seeds) | **0.857** | 0.980 | 0.009 | 0.000 |
+| online top-60 precision | **0.857** | | | |
+| planted rings recovered | **63%**, and every other reported cycle exists in the data | | | |
+| throughput | **142k transfers/s** (≈7,000× real time) | | | |
+| memory | **32.4 MiB, constant** | ≥18.7 MiB at 12 h, +23 B per transfer | | |
+
+## Quick start
+
+```bash
+pip install -r requirements.txt          # numpy, matplotlib only
+python -m unittest discover tests        # 7 tests
+python dashboard/server.py               # LIVE dashboard on Ethereum mainnet → http://localhost:8765
+```
+
+No API key is needed: the default node is `https://ethereum-rpc.publicnode.com` (override with `ETH_RPC_URL`).
+USD values come from Chainlink ETH/USD and BTC/USD feeds read on-chain.
+
+### Reproduce the evaluation on real data
+
+The recorded data (53 MB) is not in git. To fetch the **exact** block range used for the reported results:
+
+```bash
+python experiments/fetch_data.py --blocks 3600 --end-block 26242595 --out data/eth_transfers.csv.gz
+```
+
+Then run the benchmark and build its report:
+
+```bash
+python experiments/run_benchmark.py --data data/eth_transfers.csv.gz --out results
+python experiments/make_report.py --results results
+```
+
+This writes `results/results.json`, `results/REPORT.md` and figures `results/fig_*.png`. USD values use the
+Chainlink price at fetch time, so dollar figures can differ slightly from the committed `results/`; the
+transfers themselves are identical.
+
+### Rebuild the patent figures and the Review 3 deck
+
+```bash
+python docs/figures/make_figures.py
+pip install python-pptx
+python docs/slides/deck_data.py
+python docs/slides/build_deck.py
+```
+
+### Demo with planted ground truth
+
+```bash
+python dashboard/server.py --replay data/eth_transfers.csv.gz --inject --speed 60 --port 8766
+```
+
+This replays the recorded real stream with labelled wash pairs and rings planted in it, and marks them `planted` in the UI.
+
+## Layout
+
+```
+bidirflow/
+  hashing.py     64-bit pair/node keys, direction → sign
+  sketches.py    Count-Min, Count-Sketch, Matched-Volume Sketch (+ time decay, error bound, null calibration)
+  detector.py    edge + node tiers, bounded candidate stores, sketch-only cycle recovery
+  ethereum.py    public-RPC client, backfill to CSV, live block poller, Chainlink prices, contract check
+  baselines.py   exact oracle, Count-Min total volume, dual Count-Min min(f,b), MIDAS-R
+  inject.py      labelled wash pairs / rings with amounts drawn from the real distribution
+  metrics.py     AP, ROC-AUC, P@k, R@k
+experiments/     fetch_data.py, run_benchmark.py
+dashboard/       server.py (stdlib HTTP), index.html (vanilla JS)
+docs/            PATENT_DRAFT.md, PAPER.md, REVIEW3_PLAN.md
+docs/figures/    make_figures.py → filing/drawings.pdf + FIG1–4.png (B/W, A4), slides/*.png (colour)
+docs/slides/     Review3_BidirFlow.pptx (19 slides on the VIT template) — rebuild: deck_data.py, then
+                 build_deck.py (needs python-pptx)
+legacy/          the original base-version demo (kept for comparison)
+```
+
+## What changed from the base version
+
+The base version (now in `legacy/`) had two defects that inflated its reported numbers:
+
+1. `top_k()` returned only **10** pairs for k = 60, because stale duplicate heap entries crowded out real
+   candidates. The reported "precision 1.000" came from this.
+2. The planted 3-node rings A→B→C→A have **zero** reciprocal flow on every edge, so R(e) could never
+   detect them, although the report claimed it did. Rings now have their own tier: pass-through scoring
+   plus sketch-only cycle recovery.
+
+It also used a wrong error bound (per-event instead of per-key L2 norm) and kept exact per-pair dictionaries
+inside the "sketch", so its memory comparison didn't hold. All three are fixed.

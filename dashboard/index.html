@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BidirFlow Monitor</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #16181d; --muted: #667085; --line: #e4e7ec;
+    --accent: #c0392b; --accent-soft: #fbeae8; --ok: #1f7a4d; --ok-soft: #e6f4ec; --warn: #9a6700; --warn-soft: #fff4d6;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --panel: #171a21; --ink: #e6e8ec; --muted: #98a2b3; --line: #2a2f3a;
+      --accent: #ff6b5b; --accent-soft: #3a1f1c; --ok: #4cc38a; --ok-soft: #16301f; --warn: #f2c94c; --warn-soft: #33290f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 16px 24px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: -.01em; }
+  .badge { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+  .badge.dot::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .sub { color: var(--muted); font-size: 13px; }
+  main { padding: 20px 24px 40px; max-width: 1500px; margin: 0 auto; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .kpi .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .kpi .l { color: var(--muted); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  section h2 { font-size: 14px; margin: 0; padding: 12px 14px 4px; }
+  section p.d { margin: 0; padding: 0 14px 10px; color: var(--muted); font-size: 12.5px; }
+  .wide { grid-column: 1 / -1; }
+  .tw { overflow-x: auto; max-height: 460px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 6px 10px; text-align: left; border-top: 1px solid var(--line); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .03em; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  a.addr { font-family: var(--mono); font-size: 12px; color: inherit; text-decoration: none; border-bottom: 1px dotted var(--muted); }
+  .tag { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; margin-left: 4px; font-weight: 600; }
+  .tag.c { background: var(--warn-soft); color: var(--warn); }
+  .tag.p { background: var(--accent-soft); color: var(--accent); }
+  .tag.s { background: var(--ok-soft); color: var(--ok); }
+  tr.dim td { opacity: .45; }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); position: relative; min-width: 90px; }
+  .bar i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--accent); }
+  .bar i.b { background: #2f6fde; left: auto; right: 0; }
+  .ctl { margin-left: auto; display: flex; gap: 14px; align-items: center; font-size: 13px; color: var(--muted); }
+  canvas { width: 100%; height: 90px; display: block; }
+  .err { color: var(--accent); padding: 8px 24px; }
+  .cyc { font-family: var(--mono); font-size: 12px; }
+  .empty { padding: 18px 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>BidirFlow Monitor</h1>
+  <span id="mode" class="badge dot">connecting…</span>
+  <span class="sub" id="sub"></span>
+  <div class="ctl"><label><input type="checkbox" id="hideC" checked> hide smart contracts</label></div>
+</header>
+<div class="err" id="err" hidden></div>
+<main>
+  <div class="kpis">
+    <div class="kpi"><div class="v" id="k_block">–</div><div class="l">latest block processed</div></div>
+    <div class="kpi"><div class="v" id="k_events">–</div><div class="l">transfers processed</div></div>
+    <div class="kpi"><div class="v" id="k_chain">–</div><div class="l">chain arrival rate (transfers/s)</div></div>
+    <div class="kpi"><div class="v" id="k_tp">–</div><div class="l">detector speed at this batch size (transfers/s)</div></div>
+    <div class="kpi"><div class="v" id="k_mem">–</div><div class="l">memory (fixed, all tiers)</div></div>
+    <div class="kpi"><div class="v" id="k_lat">–</div><div class="l">processing time, last block range</div></div>
+  </div>
+  <div class="grid">
+    <section class="wide">
+      <h2>Per-block load</h2>
+      <p class="d">Transfers per block range (bars) and detector processing time in ms (line).</p>
+      <canvas id="spark"></canvas>
+    </section>
+    <section>
+      <h2>Reciprocal pairs — possible wash trading</h2>
+      <p class="d">Ranked by wash score = matched round trips × balance⁴. Matched volume R = 2·min(A→B, B→A) per token, all from sketches. p = empirical p-value vs. sketch noise.</p>
+      <div class="tw"><table><thead><tr><th>#</th><th>account A</th><th>account B</th><th>token</th><th class="n">round trips</th><th class="n">balance</th><th class="n">matched R</th><th>A→B / B→A</th><th class="n">p</th></tr></thead><tbody id="pairs"></tbody></table></div>
+    </section>
+    <section>
+      <h2>Pass-through accounts — possible layering</h2>
+      <p class="d">Matched in/out volume P = 2·min(inflow, outflow) per token, from the node sketch.</p>
+      <div class="tw"><table><thead><tr><th>#</th><th>account</th><th>token</th><th class="n">passes</th><th class="n">matched P</th><th>in / out</th><th class="n">p</th></tr></thead><tbody id="nodes"></tbody></table></div>
+    </section>
+    <section class="wide">
+      <h2>Circular flows — possible round-tripping rings</h2>
+      <p class="d">Directed cycles of length 3–5 among top pass-through accounts, edges read back from the sketch and clipped by flow conservation. Score = bottleneck volume. Refreshed every 15 s.</p>
+      <div class="tw"><table><thead><tr><th>#</th><th>cycle</th><th>token</th><th class="n">length</th><th class="n">bottleneck</th></tr></thead><tbody id="cycles"></tbody></table></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (x, d = 0) => x == null ? "–" : Number(x).toLocaleString(undefined, { maximumFractionDigits: d });
+const usd = x => x == null ? "–" : x >= 1e9 ? "$" + (x / 1e9).toFixed(2) + "B" : x >= 1e6 ? "$" + (x / 1e6).toFixed(2) + "M" : x >= 1e3 ? "$" + (x / 1e3).toFixed(1) + "k" : "$" + x.toFixed(0);
+const short = a => a.slice(0, 8) + "…" + a.slice(-6);
+const link = a => `<a class="addr" href="https://etherscan.io/address/${a}" target="_blank" rel="noopener" title="${a}">${short(a)}</a>`;
+const ptxt = p => p < 0.001 ? "<0.001" : p.toFixed(3);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function tags(isC, planted, sig) {
+  return (isC ? '<span class="tag c">contract</span>' : "") + (planted ? '<span class="tag p">planted</span>' : "") + (sig ? '<span class="tag s">p&lt;0.001</span>' : "");
+}
+function split(a, b) {
+  const t = a + b || 1;
+  return `<div class="bar" title="${usd(a)} / ${usd(b)}"><i style="width:${(a / t * 100).toFixed(1)}%"></i><i class="b" style="width:${(b / t * 100).toFixed(1)}%"></i></div>`;
+}
+
+function render(s) {
+  if (s.status) { $("mode").textContent = s.status; return; }
+  $("mode").textContent = s.mode;
+  $("sub").textContent = (s.half_life_s ? `decay half-life ${Math.round(s.half_life_s / 60)} min · ` : "") +
+    (s.prices && s.prices.ETH ? `ETH $${fmt(s.prices.ETH, 0)} · BTC $${fmt(s.prices.BTC, 0)} (Chainlink)` : "");
+  $("k_block").textContent = fmt(s.head_block);
+  $("k_events").textContent = fmt(s.events);
+  $("k_chain").textContent = fmt(s.chain_eps, 1);
+  $("k_tp").textContent = fmt(s.throughput_eps);
+  $("k_mem").textContent = fmt(s.memory_mib, 1) + " MiB";
+  const last = s.history[s.history.length - 1];
+  $("k_lat").textContent = last ? fmt(last.ms, 1) + " ms" : "–";
+  $("err").hidden = !s.error; $("err").textContent = s.error || "";
+  const hide = $("hideC").checked;
+
+  const pr = (hide ? s.pairs_eoa : s.pairs).filter(p => !(hide && (p.a_contract || p.b_contract)));
+  $("pairs").innerHTML = pr.slice(0, 30).map((p, i) => `<tr class="${p.a_contract || p.b_contract ? "dim" : ""}"><td>${i + 1}</td>
+    <td>${link(p.a)}${tags(p.a_contract)}</td><td>${link(p.b)}${tags(p.b_contract, p.planted)}</td><td>${esc(p.asset)}</td>
+    <td class="n">${fmt(p.round_trips, 1)}</td><td class="n">${(p.balance * 100).toFixed(0)}%</td>
+    <td class="n">${usd(p.R)}</td><td>${split(p.a_to_b, p.b_to_a)}</td><td class="n">${ptxt(p.p_value)}</td></tr>`).join("")
+    || '<tr><td colspan="9" class="empty">no reciprocal pairs yet</td></tr>';
+
+  const nr = (hide ? s.nodes_eoa : s.nodes).filter(n => !(hide && n.contract));
+  $("nodes").innerHTML = nr.slice(0, 30).map((n, i) => `<tr class="${n.contract ? "dim" : ""}"><td>${i + 1}</td>
+    <td>${link(n.account)}${tags(n.contract, n.planted)}</td><td>${esc(n.asset)}</td><td class="n">${fmt(n.passes, 1)}</td><td class="n">${usd(n.P)}</td>
+    <td>${split(n.inflow, n.outflow)}</td><td class="n">${ptxt(n.p_value)}</td></tr>`).join("")
+    || '<tr><td colspan="7" class="empty">no pass-through accounts yet</td></tr>';
+
+  $("cycles").innerHTML = s.cycles.map((c, i) => `<tr><td>${i + 1}</td>
+    <td class="cyc">${c.accounts.map(link).join(" → ")} → ↺${c.planted ? '<span class="tag p">planted</span>' : ""}</td>
+    <td>${esc(c.asset_sym)}</td><td class="n">${c.length}</td><td class="n">${usd(c.bottleneck)}</td></tr>`).join("")
+    || '<tr><td colspan="5" class="empty">no circular flows above the noise threshold</td></tr>';
+  spark(s.history);
+}
+
+function spark(h) {
+  const c = $("spark"), dpr = window.devicePixelRatio || 1;
+  c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr;
+  const g = c.getContext("2d"); g.scale(dpr, dpr);
+  const W = c.clientWidth, H = c.clientHeight;
+  g.clearRect(0, 0, W, H);
+  if (!h.length) return;
+  const css = getComputedStyle(document.documentElement);
+  const maxE = Math.max(...h.map(x => x.events), 1), maxM = Math.max(...h.map(x => x.ms), 1);
+  const bw = W / h.length;
+  g.fillStyle = css.getPropertyValue("--line");
+  h.forEach((x, i) => { const bh = x.events / maxE * (H - 14); g.fillRect(i * bw + 1, H - bh, Math.max(bw - 2, 1), bh); });
+  g.strokeStyle = css.getPropertyValue("--accent"); g.lineWidth = 1.5; g.beginPath();
+  h.forEach((x, i) => { const y = H - x.ms / maxM * (H - 14); i ? g.lineTo(i * bw + bw / 2, y) : g.moveTo(bw / 2, y); });
+  g.stroke();
+  g.fillStyle = css.getPropertyValue("--muted"); g.font = "11px system-ui";
+  g.fillText(`max ${fmt(maxE)} transfers · max ${fmt(maxM, 1)} ms`, 6, 11);
+}
+
+let lastSnap = null;
+async function tick() {
+  try {
+    const r = await fetch("/api/snapshot", { cache: "no-store" });
+    lastSnap = await r.json(); render(lastSnap);
+  } catch (e) { $("mode").textContent = "disconnected"; }
+}
+$("hideC").addEventListener("change", () => lastSnap && render(lastSnap));
+tick(); setInterval(tick, 2000);
+</script>
+</body>
+</html>

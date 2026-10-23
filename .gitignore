@@ -1,0 +1,17 @@
+# downloaded chain data (53 MB) - regenerate with experiments/fetch_data.py, see README
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# editor / tool state
+.claude/
+.vscode/
+.idea/
+
+# Office lock files and temp output
+~$*
+*.tmp

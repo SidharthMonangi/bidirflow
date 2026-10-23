@@ -1,0 +1,40 @@
+loaded 849,118 real transfers, blocks 26238996..26242595 (12.0 h), $60.98B volume [6.6s]
+[A] estimation accuracy on real data
+   w=2^12:      320 KB  MAE=$289,898.34  bound=$142,692,702  within=100.000%  top1000 rel.err=0.4073
+   w=2^13:      640 KB  MAE=$76,922.09  bound=$92,533,191  within=100.000%  top1000 rel.err=0.1113
+   w=2^14:     1280 KB  MAE=$19,107.20  bound=$61,233,655  within=100.000%  top1000 rel.err=0.0320
+   w=2^15:     2560 KB  MAE=$4,438.95  bound=$41,195,017  within=100.000%  top1000 rel.err=0.0069
+   w=2^16:     5120 KB  MAE=$999.16  bound=$28,085,052  within=100.000%  top1000 rel.err=0.0013
+   w=2^17:    10240 KB  MAE=$211.12  bound=$19,335,319  within=100.000%  top1000 rel.err=0.0002
+   w=2^18:    20480 KB  MAE=$38.65  bound=$13,410,267  within=100.000%  top1000 rel.err=0.0000
+   w=2^19:    40960 KB  MAE=$6.51  bound=$9,351,565  within=100.000%  top1000 rel.err=0.0000
+[B] throughput of the online detector (all tiers, real stream)
+   142,364 events/s, sketch 30.0 MiB, 7,243x faster than Ethereum produces these events
+[C] real-data findings (contract check of top-ranked accounts)
+   contract status known for 7,334 of 7,334 top-ranked addresses (0s)
+   top-100 pairs by_matched_volume: {'EOA-EOA': 10, 'contract': 90}
+   top-100 pairs by_wash_score: {'contract': 100}
+[D] detection of injected manipulation vs baselines
+   seed 0: scored 409,588 pairs with 7 methods in 18.1s
+   AP (contracts excluded): ours-wash=0.892 exact-wash=0.974 ours-R=0.107 CM-volume=0.005 MIDAS-R=0.000 | fidelity overlap@100 {'pairs_wash': 0.6, 'pairs_R': 0.9, 'nodes_wash': 0.99}
+   online: P@60 wash=0.883  rings recovered=17/30 (other cycles reported: 1, of which truly present in the data: 1)
+   seed 1: scored 409,589 pairs with 7 methods in 18.5s
+   AP (contracts excluded): ours-wash=0.866 exact-wash=0.976 ours-R=0.177 CM-volume=0.031 MIDAS-R=0.000 | fidelity overlap@100 {'pairs_wash': 0.58, 'pairs_R': 0.91, 'nodes_wash': 0.99}
+   online: P@60 wash=0.867  rings recovered=20/30 (other cycles reported: 1, of which truly present in the data: 1)
+   seed 2: scored 409,585 pairs with 7 methods in 17.9s
+   AP (contracts excluded): ours-wash=0.847 exact-wash=0.972 ours-R=0.088 CM-volume=0.004 MIDAS-R=0.000 | fidelity overlap@100 {'pairs_wash': 0.57, 'pairs_R': 0.9, 'nodes_wash': 0.99}
+   online: P@60 wash=0.867  rings recovered=24/30 (other cycles reported: 1, of which truly present in the data: 1)
+   seed 3: scored 409,593 pairs with 7 methods in 17.8s
+   AP (contracts excluded): ours-wash=0.903 exact-wash=0.991 ours-R=0.070 CM-volume=0.003 MIDAS-R=0.000 | fidelity overlap@100 {'pairs_wash': 0.61, 'pairs_R': 0.87, 'nodes_wash': 0.99}
+   online: P@60 wash=0.883  rings recovered=18/30 (other cycles reported: 1, of which truly present in the data: 1)
+   seed 4: scored 409,591 pairs with 7 methods in 18.2s
+   AP (contracts excluded): ours-wash=0.779 exact-wash=0.989 ours-R=0.075 CM-volume=0.003 MIDAS-R=0.000 | fidelity overlap@100 {'pairs_wash': 0.53, 'pairs_R': 0.88, 'nodes_wash': 0.99}
+   online: P@60 wash=0.783  rings recovered=16/30 (other cycles reported: 1, of which truly present in the data: 1)
+[E] sensitivity to manipulated amount size
+   amounts in quantile band (0.0, 0.25): pair AP ours=0.241 exact=0.986 | ring-node AP ours=0.020
+   amounts in quantile band (0.25, 0.5): pair AP ours=0.701 exact=0.986 | ring-node AP ours=0.067
+   amounts in quantile band (0.5, 0.75): pair AP ours=0.788 exact=0.986 | ring-node AP ours=0.075
+   amounts in quantile band (0.75, 0.95): pair AP ours=0.823 exact=0.987 | ring-node AP ours=0.079
+   amounts in quantile band (0.95, 1.0): pair AP ours=0.859 exact=0.987 | ring-node AP ours=0.083
+[F] memory growth
+done in 276s -> results/results.json
