@@ -177,7 +177,10 @@ def make_handler(st, engine, assistant):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass                             # the browser reloaded or closed the tab mid-reply
 
         def do_GET(self):
             path = urlsplit(self.path).path      # ignore ?q=... (handled by the page itself)

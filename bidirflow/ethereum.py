@@ -19,7 +19,12 @@ import numpy as np
 
 from .hashing import addr_to_id
 
-RPC_URL = os.environ.get("ETH_RPC_URL", "https://ethereum-rpc.publicnode.com")
+# free public nodes, no key; the client moves to the next one when a call fails or times out.
+# ETH_RPC_URL may name one node or a comma-separated list.
+RPC_URLS = [u.strip() for u in os.environ.get(
+    "ETH_RPC_URL", "https://ethereum-rpc.publicnode.com,https://eth.drpc.org,https://rpc.mevblocker.io").split(",")
+    if u.strip()]
+RPC_URL = RPC_URLS[0]
 TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 SECONDS_PER_BLOCK = 12.0
 
@@ -40,8 +45,16 @@ FEEDS = {"ETH": "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419",
 
 
 class RPC:
-    def __init__(self, url=RPC_URL, timeout=30):
-        self.url, self.timeout, self._id = url, timeout, 0
+    def __init__(self, url=None, timeout=15):
+        self.urls = [url] if url else list(RPC_URLS)
+        self.timeout, self._id, self._u = timeout, 0, 0
+
+    @property
+    def url(self):
+        return self.urls[self._u]
+
+    def _failover(self):
+        self._u = (self._u + 1) % len(self.urls)
 
     def call(self, method, params, retries=5):
         self._id += 1
@@ -59,7 +72,8 @@ class RPC:
             except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError) as e:
                 if attempt == retries - 1:
                     raise RuntimeError(f"RPC {method} failed: {e}") from e
-                time.sleep(delay)
+                self._failover()
+                time.sleep(delay if len(self.urls) == 1 else 0.5)
                 delay *= 2
 
     def batch(self, calls, retries=5):
@@ -80,7 +94,8 @@ class RPC:
             except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError, RuntimeError) as e:
                 if attempt == retries - 1:
                     raise RuntimeError(f"RPC batch failed: {e}") from e
-                time.sleep(delay)
+                self._failover()
+                time.sleep(delay if len(self.urls) == 1 else 0.5)
                 delay *= 2
 
     def block_number(self):

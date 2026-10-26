@@ -3,6 +3,7 @@ import sys
 import threading
 import types
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -99,6 +100,13 @@ class TestQuery(unittest.TestCase):
         a = self.engine.ask(RING[0])
         self.assertEqual(a["verdict"], "high")
         self.assertTrue(any("circular flow" in r for r in a["reasons"]))
+
+    def test_service_account_cycle_not_escalated(self):
+        # treat every account as a service account: its confirmed cycle is reported but no longer makes it high
+        with mock.patch("bidirflow.query.SERVICE_COUNTERPARTIES", 1):
+            a = self.engine.ask(RING[0])
+        self.assertNotEqual(a["verdict"], "high", a["reasons"])
+        self.assertTrue(any("Not escalated" in r for r in a["reasons"]), a["reasons"])
 
     def test_top_pairs_lists_wash_pair(self):
         a = self.engine.ask("top wash pairs")

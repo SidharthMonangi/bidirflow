@@ -219,10 +219,17 @@ class QueryEngine:
                     levels.append("medium")
                     reasons.append(text + " Typical of layering, but also of exchange deposit addresses.")
         for c in cyc_ok[:3]:
-            levels.append("high")
-            reasons.append(f"Member of a {c['length']}-account circular flow in {SYMBOLS[c['asset']]} "
-                           f"(bottleneck {usd(c['bottleneck'])}), confirmed by its exact transfers: "
-                           + " → ".join(short(a) for a in c["accounts"]) + " → ↺.")
+            text = (f"Member of a {c['length']}-account circular flow in {SYMBOLS[c['asset']]} "
+                    f"(bottleneck {usd(c['bottleneck'])}), confirmed by its exact transfers: "
+                    + " → ".join(short(a) for a in c["accounts"]) + " → ↺.")
+            # a service account sends to and receives from thousands of accounts, so both hops of almost any
+            # cycle through it exist by chance; the other ring members are the ones worth checking
+            if service:
+                reasons.append(text + " Not escalated: a service account's in and out hops match by chance; "
+                                      "check the other members.")
+            else:
+                levels.append("high")
+                reasons.append(text)
         for c in cyc_unconfirmed[:2]:
             reasons.append(f"The sketches suggest a {c['length']}-account cycle through this account, but its exact transfers "
                            "do not confirm both hops, so it is not counted.")

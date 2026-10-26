@@ -35,7 +35,7 @@ python -m unittest discover tests        # 16 tests
 python dashboard/server.py               # LIVE dashboard on Ethereum mainnet → http://localhost:8765
 ```
 
-No API key is needed: the default node is `https://ethereum-rpc.publicnode.com` (override with `ETH_RPC_URL`).
+No API key is needed: the default node is `https://ethereum-rpc.publicnode.com`, with `eth.drpc.org` and `rpc.mevblocker.io` as automatic fallbacks when a node is slow or down (override with `ETH_RPC_URL`, one URL or a comma-separated list).
 USD values come from Chainlink ETH/USD and BTC/USD feeds read on-chain.
 
 ### Ask BidirFlow (interactive queries)
