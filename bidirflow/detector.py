@@ -3,7 +3,7 @@
 * edge tier  - key = {account u, account v, asset}, sign = direction
                value sketch     -> R  = 2*min(u->v, v->u) in USD   (matched volume)
                count sketch     -> Rc = 2*min(#u->v, #v->u)        (matched round trips)
-               log-value sketch -> balance rho = R/M on log1p(USD)
+               log-value sketch -> balance rho = R/M on log-amounts (log_amount)
 * node tier  - key = (account, asset), sign = in (+) / out (-)
                value / count / log-value sketches -> P, Pc, rho  (pass-through)
 * cycle tier - directed edge weights among the top pass-through accounts are read
@@ -13,8 +13,8 @@
 
 Ranking score ("wash" mode, default):  S = Rc * rho^gamma,  rho = R / M  in [0, 1]
 i.e. many round trips AND value that comes back almost entirely. rho is measured on
-log1p(USD): this keeps whale transfers from swamping the balance of small pairs
-through sketch collisions. All factors come from sketches. "value" mode ranks by R alone.
+log1p(USD / 1e-6) (log_amount): this keeps whale transfers from swamping the balance of
+small pairs through sketch collisions. All factors come from sketches. "value" mode ranks by R alone.
 
 Memory is fixed by (width, depth, capacity), independent of accounts or transactions.
 """
@@ -25,7 +25,7 @@ import time
 import numpy as np
 
 from .hashing import node_keys, pair_keys
-from .sketches import MatchedVolumeSketch
+from .sketches import LOG_UNIT_USD, MatchedVolumeSketch, log_amount
 
 
 class CandidateStore:
@@ -91,7 +91,8 @@ class CandidateStore:
 
 class BidirFlowDetector:
     def __init__(self, width=1 << 16, depth=5, node_width=1 << 16, half_life=None,
-                 capacity=4096, score="wash", gamma=4.0, seed=7, debias=False, compact=True):
+                 capacity=4096, score="wash", gamma=4.0, seed=7, debias=False, compact=True,
+                 log_unit=LOG_UNIT_USD):
         """compact=True stores the count and log-amount sketches as float32 at twice the width:
         the same memory as float64 at `width`, with half the collision noise in the two
         sketches that drive the wash score and the cycle search."""
@@ -106,7 +107,7 @@ class BidirFlowDetector:
         self.node = mk(node_width, seed + 1000, False)
         self.node_n = mk(node_width, seed + 1500, True)
         self.node_l = mk(node_width, seed + 1900, True)
-        self.score, self.gamma = score, gamma
+        self.score, self.gamma, self.log_unit = score, gamma, log_unit
         self.pairs = CandidateStore(lambda k: self._score(self.edge, self.edge_l, self.edge_n, k),
                                     self.edge.clock, capacity)
         self.nodes = CandidateStore(lambda k: self._score(self.node, self.node_l, self.node_n, k),
@@ -135,7 +136,7 @@ class BidirFlowDetector:
         asset, t = batch["asset"], batch["t"]
         w = np.asarray(batch["amount"], dtype=np.float64)
         ones = np.ones_like(w)
-        lw = np.log1p(np.maximum(w, 0.0))
+        lw = log_amount(w, self.log_unit)
         src_lbl = batch.get("src_label", src)
         dst_lbl = batch.get("dst_label", dst)
         n = src.size

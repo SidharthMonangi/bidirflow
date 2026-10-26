@@ -8,7 +8,7 @@ All functions take a full batch (dict of arrays) and return scores aligned to
 import numpy as np
 
 from .hashing import directed_keys, node_keys, pair_keys
-from .sketches import CountMinSketch, MatchedVolumeSketch
+from .sketches import LOG_UNIT_USD, CountMinSketch, MatchedVolumeSketch, log_amount
 
 
 def pair_index(batch):
@@ -120,29 +120,29 @@ def midas_r(batch, pidx, width, depth=5, alpha=0.5, tick_key="block"):
 
 
 def wash_score(balance_est, count_R, gamma=4.0):
-    """S = Rc * rho^gamma with rho = R / M measured on log1p(USD) amounts (see detector)."""
+    """S = Rc * rho^gamma with rho = R / M measured on log_amount(USD) (see detector)."""
     rho = balance_est["R"] / np.maximum(balance_est["M"], 1e-12)
     return count_R * rho ** gamma
 
 
-def exact_wash_pairs(batch, pidx, w, gamma=4.0):
-    lv = exact_pair_scores(batch, pidx, np.log1p(w))
+def exact_wash_pairs(batch, pidx, w, gamma=4.0, log_unit=LOG_UNIT_USD):
+    lv = exact_pair_scores(batch, pidx, log_amount(w, log_unit))
     c = exact_pair_scores(batch, pidx, np.ones_like(w))
     return wash_score(lv, c["R"], gamma)
 
 
-def mvs_wash_pairs(batch, pidx, w, width, gamma=4.0, debias=False, compact=True):
+def mvs_wash_pairs(batch, pidx, w, width, gamma=4.0, debias=False, compact=True, log_unit=LOG_UNIT_USD):
     """Two sketches (count + log-value): memory of 4 float64 tables of d x width. compact=True
     spends that memory on float32 tables of twice the width, as the online detector does."""
     kw = {"debias": debias, "dtype": np.float32} if compact else {"debias": debias}
     ww = 2 * width if compact else width
-    lv, _ = mvs_pair_scores(batch, pidx, np.log1p(w), ww, seed=907, **kw)
+    lv, _ = mvs_pair_scores(batch, pidx, log_amount(w, log_unit), ww, seed=907, **kw)
     c, _ = mvs_pair_scores(batch, pidx, np.ones_like(w), ww, seed=507, **kw)
     return wash_score(lv, c["R"], gamma)
 
 
 def exact_wash_nodes(nidx, w, gamma=4.0):
-    lv = exact_node_scores(nidx, np.log1p(w))
+    lv = exact_node_scores(nidx, log_amount(w))
     c = exact_node_scores(nidx, np.ones_like(w))
     return wash_score({"R": lv["P"], "M": lv["M"]}, c["P"], gamma)
 
@@ -150,6 +150,6 @@ def exact_wash_nodes(nidx, w, gamma=4.0):
 def mvs_wash_nodes(nidx, w, width, gamma=4.0, debias=False, compact=True):
     kw = {"debias": debias, "dtype": np.float32} if compact else {"debias": debias}
     ww = 2 * width if compact else width
-    lv, _ = mvs_node_scores(nidx, np.log1p(w), ww, seed=1907, **kw)
+    lv, _ = mvs_node_scores(nidx, log_amount(w), ww, seed=1907, **kw)
     c, _ = mvs_node_scores(nidx, np.ones_like(w), ww, seed=1507, **kw)
     return wash_score(lv, c["R"], gamma)

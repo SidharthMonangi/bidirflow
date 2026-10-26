@@ -31,6 +31,16 @@ from .hashing import row_hash, splitmix64
 
 _SIGN_BIT = np.uint64(63)
 
+# Unit of the log-amount weighting, in USD. Measuring amounts in micro-dollars before
+# log1p gives every transfer a weight of at least ~log(1e6), so a $2 transfer is not
+# drowned by collision noise from $10k transfers (weights 14 vs 23 instead of 1.1 vs 9.2).
+LOG_UNIT_USD = 1e-6
+
+
+def log_amount(usd, unit=LOG_UNIT_USD):
+    """Weight used for the balance (rho) sketches: log1p(amount / unit)."""
+    return np.log1p(np.maximum(usd, 0.0) / unit)
+
 
 def _row_seeds(seed, depth):
     return [int(s) for s in splitmix64(np.arange(depth, dtype=np.uint64) + np.uint64(seed * 1_000_003 + 17))]

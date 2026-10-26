@@ -18,6 +18,7 @@ from collections import defaultdict
 
 from .ethereum import SYMBOLS
 from .hashing import addr_to_id
+from .sketches import LOG_UNIT_USD
 
 ADDR_RE = re.compile(r"\b0x[0-9a-fA-F]{40}\b")
 TX_RE = re.compile(r"\b0x[0-9a-fA-F]{64}\b")
@@ -114,7 +115,7 @@ class QueryEngine:
             e = f[(cp, asset)]
             e[side] += amt
             e["n_" + side] += 1
-            e["l" + side] += math.log1p(max(amt, 0.0))
+            e["l" + side] += math.log1p(max(amt, 0.0) / LOG_UNIT_USD)
             e["first"] = blk if e["first"] is None else min(e["first"], blk)
             e["last"] = blk if e["last"] is None else max(e["last"], blk)
             e["txs"].append((blk, tx, side, amt))
