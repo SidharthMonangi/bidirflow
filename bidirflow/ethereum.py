@@ -10,6 +10,7 @@ import csv
 import gzip
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -178,7 +179,7 @@ def rows_to_batch(rows, t_origin=None):
             "asset": np.array([r[3] for r in rows], dtype=np.uint64),
             "amount": np.array([r[6] for r in rows], dtype=np.float64),
             "t": (blk - t0) * SECONDS_PER_BLOCK, "block": blk.astype(np.int64),
-            "src_label": src_lbl, "dst_label": dst_lbl}
+            "src_label": src_lbl, "dst_label": dst_lbl, "tx": np.array([r[2] for r in rows], dtype=object)}
 
 
 def load_csv(path):
@@ -216,6 +217,7 @@ class ContractCache:
         self.rpc = rpc or RPC()
         self.path = path
         self.cache = {}
+        self._lock = threading.RLock()
         if path and os.path.exists(path):
             try:
                 with open(path) as fh:
@@ -238,17 +240,18 @@ class ContractCache:
         os.replace(tmp, self.path)
 
     def check(self, addresses, budget=40, chunk=100):
-        """Looks up up to `budget` unknown addresses (batched eth_getCode)."""
-        todo = [a for a in dict.fromkeys(addresses) if a not in self.cache][:budget]
-        for i in range(0, len(todo), chunk):
-            part = todo[i:i + chunk]
-            try:
-                codes = self.rpc.batch([("eth_getCode", [a, "latest"]) for a in part])
-            except RuntimeError:
-                break
-            for a, code in zip(part, codes):
-                if code is not None:
-                    self.cache[a] = code not in ("0x", "0x0")
-        if self.path and todo:
-            self._save()
-        return {a: self.cache.get(a) for a in addresses}
+        """Looks up up to `budget` unknown addresses (batched eth_getCode). Thread-safe."""
+        with self._lock:
+            todo = [a for a in dict.fromkeys(addresses) if a not in self.cache][:budget]
+            for i in range(0, len(todo), chunk):
+                part = todo[i:i + chunk]
+                try:
+                    codes = self.rpc.batch([("eth_getCode", [a, "latest"]) for a in part])
+                except RuntimeError:
+                    break
+                for a, code in zip(part, codes):
+                    if code is not None:
+                        self.cache[a] = code not in ("0x", "0x0")
+            if self.path and todo:
+                self._save()
+            return {a: self.cache.get(a) for a in addresses}

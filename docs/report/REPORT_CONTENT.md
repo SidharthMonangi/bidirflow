@@ -16,7 +16,7 @@ Wash trading, round-tripping, layering and circular trading share one signature:
 
 This project designs, builds and evaluates BidirFlow, a bounded-memory detector for reciprocal and circular value flows. It rests on the identity 2·min(f, b) = (f + b) − |f − b|: the matched two-way volume of a pair of accounts equals its total volume minus the magnitude of its net flow. Total volume is tracked by a Count-Min Sketch and net flow by a Count-Sketch on the same unordered pair key, with the direction of each transfer used as the sign. The same construction keyed by account, with inflow and outflow as signs, measures pass-through behaviour, and a count-based variant combined with a balance ratio on logarithmic amounts gives a wash score that separates repeated balanced round trips from ordinary traffic. Circular rings are recovered without storing the transaction graph, by reading directed flows back from the sketches, clipping them by flow conservation and keeping only edges above a noise level calibrated on keys that never occurred. Every alert carries a worst-case error bound and an empirical p-value.
 
-The system runs live on Ethereum mainnet through a public JSON-RPC node, with USD values from on-chain Chainlink price feeds and a web dashboard. On 849,118 real ERC-20 transfers covering twelve hours and USD 61 billion, with labelled wash pairs and rings planted using the real amount distribution, BidirFlow ranks wash-trading pairs with an average precision of 0.86, against 0.98 for an exact computation with unbounded memory, 0.01 for Count-Min heavy hitters and 0.00 for the MIDAS-R streaming anomaly detector at comparable memory. It recovers 63% of planted rings, and every additional cycle it reports was confirmed to exist in the chain data. The detector processes 142,000 transfers per second on one processor core, about 7,000 times the rate at which the monitored transfers are produced, in a constant 32.4 MiB. The invention is the subject of an Indian patent application, and a research paper is planned after filing.
+The system runs live on Ethereum mainnet through a public JSON-RPC node, with USD values from on-chain Chainlink price feeds, a web dashboard, and an interactive query interface that checks any address, pair or transaction against the live sketches and its exact recent history. On 849,118 real ERC-20 transfers covering twelve hours and USD 61 billion, with labelled wash pairs and rings planted using the real amount distribution, BidirFlow ranks wash-trading pairs with an average precision of 0.86, against 0.98 for an exact computation with unbounded memory, 0.01 for Count-Min heavy hitters and 0.00 for the MIDAS-R streaming anomaly detector at comparable memory. It recovers 63% of planted rings, and every additional cycle it reports was confirmed to exist in the chain data. The detector processes 142,000 transfers per second on one processor core, about 7,000 times the rate at which the monitored transfers are produced, in a constant 32.4 MiB. The invention is the subject of an Indian patent application, and a research paper is planned after filing.
 
 @@ABBREVIATIONS
 AML | Anti-Money Laundering
@@ -36,6 +36,7 @@ ERC-20 | Ethereum token standard (Request for Comments 20)
 FPGA | Field-Programmable Gate Array
 IPR | Intellectual Property Rights
 JSON | JavaScript Object Notation
+LLM | Large Language Model
 MIDAS-R | Microcluster Detector of Anomalies in Edge Streams
 MiB | Mebibyte (2^{20} bytes)
 MVS | Matched-Volume Sketch
@@ -100,6 +101,7 @@ The project covers the design, implementation and evaluation of a bounded-memory
 - detection of reciprocal pairs (wash trading, round-tripping), pass-through accounts (layering) and directed cycles of three to five accounts (circular trading);
 - a fixed memory budget independent of the number of accounts, constant work per transfer, and an error bound and significance level on every alert;
 - a live web dashboard, a replay mode with planted ground truth, and a reproducible benchmark against an exact oracle and published baselines;
+- an interactive query interface that answers questions about a specific address, pair of addresses or transaction, verified against exact on-chain history;
 - protection of the invention through an Indian patent application.
 
 Out of scope are proving that a flagged pattern is fraud (the system produces leads for an analyst, not verdicts), decoding swaps between different tokens on decentralised exchanges, off-chain bank data, and supervised machine-learning classifiers.
@@ -181,6 +183,7 @@ The work was organised in nine phases over the semester, shown in @fig:gantt. Th
 - **FR5** Attach a worst-case error bound and an empirical p-value to every alert, and mark smart-contract accounts.
 - **FR6** Provide a live web dashboard, and a replay mode that plants labelled wash pairs and rings into recorded data.
 - **FR7** Provide a reproducible benchmark against an exact oracle and baseline methods, with a generated report.
+- **FR8** Answer a user's question about a specific address, pair of addresses or transaction, or a ranking question in plain words, with a verdict, the reasons for it and the supporting transfers; optionally phrase the answer with a large language model.
 
 ### 3.1.2 Non-Functional
 
@@ -258,7 +261,7 @@ The level-1 diagram (@fig:dfd1) opens the system into six processes. Ingestion (
 
 ### 4.2.2 Use Case Diagram
 
-@fig:usecase shows the main use cases. The compliance analyst monitors the live stream, views reciprocal pairs, pass-through accounts and circular flows, and hides smart contracts. The researcher or examiner fetches historical transfers, replays them with planted ground truth, runs the benchmark and generates the report. The Ethereum node is a system actor that supplies both live and historical data.
+@fig:usecase shows the main use cases. The compliance analyst monitors the live stream, views reciprocal pairs, pass-through accounts and circular flows, hides smart contracts, and asks about a specific address, pair or transaction. The optional Claude API is a secondary actor that phrases free-form answers. The researcher or examiner fetches historical transfers, replays them with planted ground truth, runs the benchmark and generates the report. The Ethereum node is a system actor that supplies both live and historical data.
 
 ![Use case diagram](docs/report/figures/use_case.png){#fig:usecase w=14}
 
@@ -360,11 +363,28 @@ TABLE: Design decisions driven by results on real data {#tab:iter}
 
 The dashboard (`dashboard/`) is a small Python HTTP server with a single HTML page. One thread ingests transfers, either live from the node (after a short warm-up back-fill) or by replaying a recorded file, optionally with planted anomalies. A second thread builds a snapshot every three seconds with the top pairs, accounts and cycles, looks up the contract status of the displayed addresses and attaches p-values. The page polls the snapshot every two seconds and shows key figures, a per-block load chart and three ranked tables. Addresses link to Etherscan, smart contracts can be hidden, and planted items are tagged in replay mode.
 
+### 5.1.8 Interactive Query Engine
+
+The dashboard pushes its top alerts, but an analyst often needs the opposite: to *ask* about one account. The query engine (`query.py`) accepts four kinds of input in a single box: a wallet address, two addresses, a transaction hash, or a question in plain words such as "top 5 wash pairs in USDT over $1k" or "any rings?". Addresses and hashes are recognised by their format; questions are mapped to the pair, account or cycle rankings, with the token, minimum amount and number of results taken from the wording.
+
+For an address, the engine combines two sources. The live sketches give the decayed wash score, round trips, balance and p-value of each pair, and the pass-through score of the account. The history module (`history.py`) then fetches that address's exact transfers: from the chain with a filtered `eth_getLogs` over the last 7,200 blocks (about 24 hours) in live mode, or from the recorded stream up to the replay position in replay mode. This look-up is bounded to one address per question, so it does not change the fixed-memory design of the detector; it is the "look closer" step an analyst takes after an alert. The verdict follows the rules in @tab:verdict, and every answer lists the reasons, the counterparties, the most recent transfers with links to Etherscan, and a reminder that a flagged pattern is a lead, not proof.
+
+TABLE: Verdict rules of the query engine {#tab:verdict}
+| Verdict | Condition (per counterparty and token, from exact history) |
+| High | at least 3 round trips with at least 90% of value (log scale) returned, and sketch p ≤ 0.01; or membership of a circular flow whose two hops through the account are confirmed by its exact transfers |
+| Medium | the round-trip pattern above without sketch significance, or at least 2 round trips with 80% returned; or pass-through: at least 3 transfers in and out with at least 80% of the inflow sent on |
+| Info | the address is a smart contract (pool, router, bot), or a high-activity service account (at least 500 counterparties or 3,000 transfers, such as an exchange wallet) with no specific suspicious pair |
+| Low | money moves mostly one way; no repeated balanced round trips |
+
+Testing the engine on live data shaped two of these rules. An exchange hot wallet was first rated high because the sketches placed it in a five-account cycle whose weakest hop carried $0.00; requiring exact confirmation of both hops through the account, and a bottleneck of at least $1, removed that false alarm. The same wallet's huge in-and-out flow is now reported as expected for a service account rather than as layering, while its specific counterparty pairs are still scored.
+
+An optional assistant layer (`assistant.py`) lets Claude answer free-form questions. Claude is given the engine's checks (address, pair, transaction, the three rankings and the system status) as tools, calls them, and writes the answer from their results only. It uses the `claude-opus-5-5` model through the Anthropic Messages API with the server-side refusal fallback enabled, and is off unless the `anthropic` package and an API key are installed, so the system works fully without it.
+
 ## 5.2 Testing
 
 ### 5.2.1 Unit Testing
 
-Seven automated unit tests cover the core library (@tab:unit). All pass.
+Sixteen automated unit tests cover the core library and the query engine (@tab:unit). All pass.
 
 TABLE: Unit tests (tests/test_core.py) {#tab:unit}
 | Test | What it checks | Result |
@@ -375,6 +395,15 @@ TABLE: Unit tests (tests/test_core.py) {#tab:unit}
 | Decay halves after half-life | a value inserted one half-life ago reads as half | Pass |
 | Decay rebase is stable | long streams with rescaling stay finite and match the analytical value | Pass |
 | Finds wash pair and ring | end to end, a planted pair ranks first and a planted three-account ring is recovered | Pass |
+| Query filters | token, minimum amount and result count are read from a question such as "top 5 wash pairs in USDT over $10k" | Pass |
+| Query routing | empty input, status, rings, pass-through, wash, pair and transaction inputs reach the right check | Pass |
+| Wash address is high | a planted wash trader is rated high, with its 12 round trips in the reasons | Pass |
+| One-way payer is low | a large but one-way payer is rated low | Pass |
+| Pair and transaction | the planted pair and one of its transaction hashes are rated high | Pass |
+| Ring member is high | a ring member is rated high through a cycle confirmed by its exact transfers | Pass |
+| Ranking lists the wash pair | "top wash pairs" puts the planted pair in the first rows | Pass |
+| Assistant tool loop | with a simulated Claude client, a tool call is executed and its result returned with the right id | Pass |
+| Assistant unavailable | without the SDK or a key, the assistant reports that it is not configured | Pass |
 
 ### 5.2.2 Integration and System Testing
 
@@ -383,6 +412,7 @@ The system was tested end to end in three modes:
 - **Live mainnet.** The dashboard ran against Ethereum mainnet, ingesting about 24 transfers per second with 1.8 to 9 ms of processing per block range. This test revealed the mint and burn issue, which was then fixed.
 - **Replay with planted ground truth.** The recorded twelve-hour stream was replayed with 40 wash pairs and 20 rings planted. After about ten hours of replayed data, the top 13 contract-free pairs on the dashboard were all planted wash trades, and the top cycles were planted rings.
 - **Benchmark.** The full benchmark ran on the recorded data with five random seeds, comparing the system against the exact oracle and the baselines (Chapter 7).
+- **Interactive queries.** In live mode, questions about a decentralised-exchange pool, an exchange hot wallet, the current top lead and a transaction hash taken from the latest block were answered from the real chain in one to three seconds; in replay mode a planted wash trader was rated high in under 50 ms once the history index was built.
 
 ### 5.2.3 Defects Found in the Base Version
 
@@ -415,11 +445,18 @@ CODEBLOCK: python dashboard/server.py --replay data/eth_transfers.csv.gz --injec
 
 ![Dashboard: circular flows recovered from the sketches](docs/report/figures/dashboard_cycles.png){#fig:dashcycles w=15.5}
 
+**Interactive queries.** The Ask box at the top of the dashboard answers questions about the stream. @fig:ask shows the answer for one of the planted wash traders in replay mode: a high-risk verdict with its 12 round trips of USDT (USD 38.74k sent, USD 38.32k returned, 100% balanced, sketch p < 0.001), the counterparty table, the live sketch view of the account and its most recent transfers. Clicking "?" next to any address in the dashboard asks about it, a link such as `http://localhost:8765/?q=0x…` opens an answer directly, and the same engine is available from a terminal:
+
+CODEBLOCK: python dashboard/ask.py "top 5 wash pairs in USDT over $1k"
+
+![Ask BidirFlow: answer for a planted wash trader in replay mode](docs/report/figures/ask_answer.png){#fig:ask w=15.5}
+
 A typical demonstration takes about ten minutes:
 
 - start replay mode and explain the key figures while the first blocks are processed;
 - after a few simulated hours, show that the planted pairs rise to the top of the pairs table and that planted rings appear among the cycles;
 - toggle "hide smart contracts" to show how decentralised-exchange pools and routers dominate raw two-way volume;
+- ask about a planted address, then about a real exchange wallet, to show a high-risk and a low-risk answer with their reasons;
 - switch to live mode to show the system running on the real network at that moment;
 - run the benchmark summary or open the generated report to show the quantitative results.
 
@@ -500,7 +537,7 @@ TABLE: Cost analysis {#tab:cost}
 
 # CHAPTER 8 | CONCLUSION
 
-This project set out to detect wash trading, layering and circular money flows in a live transaction stream, in real time and in fixed memory. Its key idea is that the matched two-way volume of a pair, 2·min(f, b), equals the total volume minus the magnitude of the net flow, so it can be tracked by a Count-Min Sketch and a Count-Sketch sharing one key, with the transfer direction as the sign. On this foundation the project built a complete system: a pair tier and an account tier with a wash score based on round trips and balance, sketch-only recovery of circular rings with flow-conservation clipping and null calibration, an error bound and p-value for every alert, a live connection to Ethereum mainnet and an interactive dashboard.
+This project set out to detect wash trading, layering and circular money flows in a live transaction stream, in real time and in fixed memory. Its key idea is that the matched two-way volume of a pair, 2·min(f, b), equals the total volume minus the magnitude of the net flow, so it can be tracked by a Count-Min Sketch and a Count-Sketch sharing one key, with the transfer direction as the sign. On this foundation the project built a complete system: a pair tier and an account tier with a wash score based on round trips and balance, sketch-only recovery of circular rings with flow-conservation clipping and null calibration, an error bound and p-value for every alert, a live connection to Ethereum mainnet, an interactive dashboard, and a query interface that checks any address, pair or transaction against exact on-chain history, with optional answers written by Claude.
 
 Evaluated on twelve hours of real Ethereum data, the system found planted wash trades with an average precision of 0.86, against 0.98 for exact computation, 0.01 for Count-Min heavy hitters and 0.00 for MIDAS-R. It recovered 63% of planted rings without a single false cycle, processed 142,000 transfers per second in a constant 32.4 MiB, and found real circular flows on the chain. The evaluation also identified the limits of the approach (very small manipulations, and the need for contract filtering) and corrected four defects of the base prototype.
 

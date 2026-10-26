@@ -66,7 +66,8 @@ def inject(batch, n_wash=60, n_rings=30, rounds=(5, 20), ring_len=(3, 5), amount
     inj = {"src": addr_to_id(s_lbl), "dst": addr_to_id(d_lbl),
            "asset": np.array([r[3] for r in rows], dtype=np.uint64),
            "amount": np.array([r[4] for r in rows]), "t": t,
-           "block": (blk0 + t // 12.0).astype(np.int64), "src_label": s_lbl, "dst_label": d_lbl}
+           "block": (blk0 + t // 12.0).astype(np.int64), "src_label": s_lbl, "dst_label": d_lbl,
+           "tx": np.array(["planted"] * t.size, dtype=object)}
     merged = {k: np.concatenate([batch[k], inj[k]]) for k in inj}
     order = np.argsort(merged["t"], kind="mergesort")
     merged = {k: v[order] for k, v in merged.items()}

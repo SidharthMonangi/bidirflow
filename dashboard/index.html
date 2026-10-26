@@ -52,6 +52,32 @@
   .err { color: var(--accent); padding: 8px 24px; }
   .cyc { font-family: var(--mono); font-size: 12px; }
   .empty { padding: 18px 14px; color: var(--muted); }
+  /* Ask panel */
+  .ask { margin-bottom: 18px; }
+  .ask form { display: flex; gap: 8px; padding: 6px 14px 10px; flex-wrap: wrap; }
+  .ask input[type=text] { flex: 1 1 420px; min-width: 0; font: 14px var(--mono); padding: 9px 12px; border: 1px solid var(--line);
+    border-radius: 8px; background: var(--bg); color: var(--ink); }
+  .ask button.go { padding: 9px 18px; border: 0; border-radius: 8px; background: var(--ink); color: var(--panel); font-weight: 600; cursor: pointer; }
+  .ask button.go:disabled { opacity: .5; cursor: wait; }
+  .ask .opts { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .ask .opts[hidden] { display: none; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 14px 12px; }
+  .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  .answer { border-top: 1px solid var(--line); padding: 12px 14px 14px; }
+  .answer h3 { font-size: 15px; margin: 6px 0 8px; }
+  .answer ul { margin: 6px 0 10px 18px; padding: 0; }
+  .answer li { margin: 3px 0; }
+  .answer .meta { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .answer .tt { font-size: 12px; color: var(--muted); margin: 12px 0 4px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  .answer .ai p { margin: 6px 0; }
+  .verdict { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; letter-spacing: .04em; }
+  .v-high { background: var(--accent-soft); color: var(--accent); }
+  .v-medium { background: var(--warn-soft); color: var(--warn); }
+  .v-low { background: var(--ok-soft); color: var(--ok); }
+  .v-info { background: var(--line); color: var(--ink); }
+  button.q { font-size: 10.5px; line-height: 1; margin-left: 4px; padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line);
+    background: transparent; color: var(--muted); cursor: pointer; }
+  button.q:hover { color: var(--ink); border-color: var(--muted); }
 </style>
 </head>
 <body>
@@ -63,6 +89,23 @@
 </header>
 <div class="err" id="err" hidden></div>
 <main>
+  <section class="ask" id="askbox">
+    <h2>Ask BidirFlow</h2>
+    <p class="d">Paste a wallet address, two addresses, or a transaction hash, or ask a question. The answer combines the live sketches with that address's exact recent transfers.</p>
+    <form id="askform" autocomplete="off">
+      <input type="text" id="q" placeholder="0x… address, 0x… 0x… pair, 0x… transaction hash, or “top wash pairs in USDT over $10k”">
+      <span class="opts" id="aiopt" hidden><label><input type="checkbox" id="ai"> answer with Claude</label></span>
+      <button class="go" id="go" type="submit">Ask</button>
+    </form>
+    <div class="chips">
+      <button class="chip" data-q="top wash pairs">top wash pairs</button>
+      <button class="chip" data-q="top 5 wash pairs in USDT over $1k">USDT wash pairs over $1k</button>
+      <button class="chip" data-q="any rings?">any rings?</button>
+      <button class="chip" data-q="pass-through accounts">pass-through accounts</button>
+      <button class="chip" data-q="status">status</button>
+    </div>
+    <div class="answer" id="answer" hidden></div>
+  </section>
   <div class="kpis">
     <div class="kpi"><div class="v" id="k_block">–</div><div class="l">latest block processed</div></div>
     <div class="kpi"><div class="v" id="k_events">–</div><div class="l">transfers processed</div></div>
@@ -99,9 +142,14 @@ const $ = id => document.getElementById(id);
 const fmt = (x, d = 0) => x == null ? "–" : Number(x).toLocaleString(undefined, { maximumFractionDigits: d });
 const usd = x => x == null ? "–" : x >= 1e9 ? "$" + (x / 1e9).toFixed(2) + "B" : x >= 1e6 ? "$" + (x / 1e6).toFixed(2) + "M" : x >= 1e3 ? "$" + (x / 1e3).toFixed(1) + "k" : "$" + x.toFixed(0);
 const short = a => a.slice(0, 8) + "…" + a.slice(-6);
-const link = a => `<a class="addr" href="https://etherscan.io/address/${a}" target="_blank" rel="noopener" title="${a}">${short(a)}</a>`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const isAddr = a => /^0x[0-9a-fA-F]{40}$/.test(a);
+const isTx = h => /^0x[0-9a-fA-F]{64}$/.test(h);
+const link = a => isAddr(a)
+  ? `<a class="addr" href="https://etherscan.io/address/${a}" target="_blank" rel="noopener" title="${a}">${short(a)}</a><button class="q" data-ask="${a}" title="Ask about this address">?</button>`
+  : esc(a);
+const txlink = h => isTx(h) ? `<a class="addr" href="https://etherscan.io/tx/${h}" target="_blank" rel="noopener" title="${h}">${short(h)}</a>` : esc(h);
 const ptxt = p => p < 0.001 ? "<0.001" : p.toFixed(3);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 function tags(isC, planted, sig) {
   return (isC ? '<span class="tag c">contract</span>' : "") + (planted ? '<span class="tag p">planted</span>' : "") + (sig ? '<span class="tag s">p&lt;0.001</span>' : "");
@@ -164,6 +212,78 @@ function spark(h) {
   g.fillStyle = css.getPropertyValue("--muted"); g.font = "11px system-ui";
   g.fillText(`max ${fmt(maxE)} transfers · max ${fmt(maxM, 1)} ms`, 6, 11);
 }
+
+// ---------------------------------------------------------------- Ask
+const cell = (v, j, t) => {
+  if ((t.address_cols || []).includes(j)) return String(v).split(" → ").map(x => isAddr(x) ? link(x) : esc(x)).join(" → ");
+  if ((t.tx_cols || []).includes(j)) return txlink(v);
+  if ((t.columns[j] || "") === "cycle") return String(v).split(" → ").map(x => isAddr(x) ? link(x) : esc(x)).join(" → ");
+  return esc(v);
+};
+function tableHtml(t) {
+  if (!t.rows.length) return "";
+  return `<div class="tt">${esc(t.title)}</div><div class="tw"><table><thead><tr>${t.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+    <tbody>${t.rows.map(r => `<tr>${r.map((v, j) => `<td>${cell(v, j, t)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function answerHtml(a) {
+  return `<span class="verdict v-${esc(a.verdict)}">${esc(a.verdict === "info" ? "info" : a.verdict + " risk")}</span>
+    <h3>${esc(a.headline)}</h3>
+    ${a.reasons.length ? `<ul>${a.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+    ${a.tables.map(tableHtml).join("")}
+    ${a.links.length ? `<div class="meta">${a.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(" · ")}</div>` : ""}
+    ${a.notes.map(n => `<div class="meta">${esc(n)}</div>`).join("")}
+    <div class="meta">Exact data: ${esc(a.source)}</div>`;
+}
+function mdLite(text) {
+  const blocks = esc(text).split(/\n{2,}/);
+  return blocks.map(b => {
+    const lines = b.split("\n");
+    const html = s => s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+    if (lines.every(l => /^\s*[-*•]\s+/.test(l))) return `<ul>${lines.map(l => `<li>${html(l.replace(/^\s*[-*•]\s+/, ""))}</li>`).join("")}</ul>`;
+    return `<p>${html(lines.join("<br>"))}</p>`;
+  }).join("");
+}
+async function ask(q) {
+  q = (q || "").trim();
+  if (!q) return;
+  $("q").value = q;
+  const box = $("answer");
+  box.hidden = false;
+  box.innerHTML = `<div class="meta">Checking the live stream${$("ai").checked ? " and asking Claude" : ""}…</div>`;
+  $("go").disabled = true;
+  try {
+    const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ q, ai: $("ai").checked }) });
+    const out = await r.json();
+    if (out.mode === "ai") {
+      box.innerHTML = out.error ? `<div class="meta">${esc(out.error)}</div>`
+        : `<span class="verdict v-info">Claude</span><div class="ai">${mdLite(out.text || "")}</div>
+           ${out.tool_calls.length ? `<div class="meta">Checked: ${out.tool_calls.map(c => esc(c.name)).join(", ")}</div>` : ""}
+           ${out.answers.map(a => `<details><summary class="meta">Evidence: ${esc(a.headline)}</summary>${answerHtml(a)}</details>`).join("")}
+           <div class="meta">${fmt(out.ms)} ms</div>`;
+    } else if (out.answer) {
+      box.innerHTML = answerHtml(out.answer) + `<div class="meta">${fmt(out.ms)} ms</div>`;
+    } else {
+      box.innerHTML = `<div class="meta">${esc(out.error || "No answer")}</div>`;
+    }
+  } catch (e) {
+    box.innerHTML = `<div class="meta">Request failed: ${esc(e)}</div>`;
+  } finally {
+    $("go").disabled = false;
+  }
+}
+$("askform").addEventListener("submit", e => { e.preventDefault(); ask($("q").value); });
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-ask], [data-q]");
+  if (!b) return;
+  e.preventDefault();
+  ask(b.dataset.ask || b.dataset.q);
+  $("askbox").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+fetch("/api/capabilities").then(r => r.json()).then(c => { $("aiopt").hidden = !c.ai; }).catch(() => {});
+// shareable questions: http://localhost:8765/?q=0x...
+const q0 = new URLSearchParams(location.search).get("q");
+if (q0) ask(q0);
 
 let lastSnap = null;
 async function tick() {

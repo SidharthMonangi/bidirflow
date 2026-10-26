@@ -31,12 +31,40 @@ however large, score ≈ 0. Every score comes with a self-computed error bound a
 
 ```bash
 pip install -r requirements.txt          # numpy, matplotlib only
-python -m unittest discover tests        # 7 tests
+python -m unittest discover tests        # 16 tests
 python dashboard/server.py               # LIVE dashboard on Ethereum mainnet → http://localhost:8765
 ```
 
 No API key is needed: the default node is `https://ethereum-rpc.publicnode.com` (override with `ETH_RPC_URL`).
 USD values come from Chainlink ETH/USD and BTC/USD feeds read on-chain.
+
+### Ask BidirFlow (interactive queries)
+
+The **Ask** box at the top of the dashboard (and `POST /api/ask`) answers a specific question by combining the live
+sketches with an exact look-up of the recent transfers involved:
+
+| You send | You get |
+|---|---|
+| a wallet address | HIGH / MEDIUM / LOW verdict with reasons: round trips with each counterparty, how much came back, over what time, sketch p-value, pass-through, membership of confirmed cycles; counterparty and transfer tables |
+| two addresses | both directions between them, round trips, balance, the exact transfer timeline |
+| a transaction hash | the transfers inside it and a check of each pair of parties |
+| a question, e.g. `top 5 wash pairs in USDT over $1k`, `any rings?`, `pass-through accounts`, `status` | a ranked table from the live detector |
+
+Smart contracts (pools, routers) and high-activity service accounts (exchange wallets) are recognised and not escalated,
+and a sketch cycle only counts when the account's exact transfers confirm both of its hops. In live mode the exact
+look-up covers the last 7,200 blocks (~24 h, `--lookback`); in replay mode it uses the recorded stream up to the replay
+position. Every answer is worded as a lead for an analyst, not proof. Click `?` next to any address in the dashboard to
+ask about it, or share a link such as `http://localhost:8765/?q=0x...`. From a terminal, with the dashboard running:
+
+```bash
+python dashboard/ask.py 0x28c6c06298d514db089934071355e5743bf21d60
+python dashboard/ask.py "top 5 wash pairs in USDT over $1k"
+```
+
+**Optional: answers written by Claude.** With `pip install anthropic` and an `ANTHROPIC_API_KEY` (or an `ant auth login`
+profile), an "answer with Claude" switch appears. Claude (`claude-opus-5-5`, server-side refusal fallback enabled) calls
+the same checks as tools and explains the result in plain English; it is never given data the tools did not return.
+`python dashboard/ask.py --ai "is anyone wash trading WETH right now?"` does the same from the terminal.
 
 ### Reproduce the evaluation on real data
 
@@ -81,15 +109,18 @@ bidirflow/
   hashing.py     64-bit pair/node keys, direction → sign
   sketches.py    Count-Min, Count-Sketch, Matched-Volume Sketch (+ time decay, error bound, null calibration)
   detector.py    edge + node tiers, bounded candidate stores, sketch-only cycle recovery
+  query.py       Ask engine: address / pair / transaction / question -> verdict, reasons, evidence tables
+  history.py     exact per-address history: live chain (eth_getLogs) or recorded replay stream
+  assistant.py   optional Claude layer: free-form questions answered through the query engine's tools
   ethereum.py    public-RPC client, backfill to CSV, live block poller, Chainlink prices, contract check
   baselines.py   exact oracle, Count-Min total volume, dual Count-Min min(f,b), MIDAS-R
   inject.py      labelled wash pairs / rings with amounts drawn from the real distribution
   metrics.py     AP, ROC-AUC, P@k, R@k
 experiments/     fetch_data.py, run_benchmark.py
-dashboard/       server.py (stdlib HTTP), index.html (vanilla JS)
+dashboard/       server.py (stdlib HTTP, /api/snapshot, /api/ask), index.html (vanilla JS), ask.py (terminal client)
 docs/            PATENT_DRAFT.md, PAPER.md, REVIEW3_PLAN.md
 docs/figures/    make_figures.py → filing/drawings.pdf + FIG1–4.png (B/W, A4), slides/*.png (colour)
-docs/slides/     Review3_BidirFlow.pptx (19 slides on the VIT template) — rebuild: deck_data.py, then
+docs/slides/     Review3_BidirFlow.pptx (20 slides on the VIT template) — rebuild: deck_data.py, then
                  build_deck.py (needs python-pptx)
 docs/report/     BidirFlow_Project_Report.docx/.pdf (BCSE497J report on the VIT template); rebuild with
                  .\docs\report\build.ps1 (Windows + Word + python-docx); content in REPORT_CONTENT.md

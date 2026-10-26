@@ -2,8 +2,8 @@
 
     python docs/slides/build_deck.py            (needs: pip install python-pptx)
 
-Input : docs/slides/template_review3_19.pptx  - the college template with the extra slides
-        already duplicated (19 slides, in final order)
+Input : docs/slides/template_review3_20.pptx  - the college template with the extra slides
+        already duplicated (20 slides, in final order)
         docs/slides/deck_data.json            - numbers from results/ (python docs/slides/deck_data.py)
         docs/figures/slides/*.png, docs/slides/assets/*.png
 Output: docs/slides/Review3_BidirFlow.pptx
@@ -721,6 +721,35 @@ def s_demo(s):
              "top 13 contract-free pairs all planted wash trades.")
 
 
+def s_ask(s):
+    set_title(s, "Interactive Queries: Ask BidirFlow")
+    clear_body(s)
+    pic = picture(s, os.path.join(ASSET, "ask_answer.png"), X0, Y0 - 0.05, h=5.25)
+    pic.line.color.rgb = LINE
+    pic.line.width = Pt(0.75)
+    x = 6.85
+    w = 12.73 - x
+    rows = [("Wallet address", "verdict, round trips, % returned, p-value, counterparties"),
+            ("Two addresses", "both directions, balance and the exact timeline"),
+            ("Transaction hash", "every transfer inside it, each pair checked"),
+            ("A question", "“top 5 wash pairs in USDT over $1k”, “any rings?”")]
+    y = Y0
+    for head, body in rows:
+        card(s, x, y, w, 0.9)
+        textbox(s, x + 0.2, y + 0.05, w - 0.4, 0.8, [{"runs": head, "size": 15, "bold": True, "color": NAVY, "space_after": 1},
+                                                     {"runs": body, "size": 14, "space_after": 0}], anchor=MSO_ANCHOR.MIDDLE)
+        y += 1.0
+    pts = ["Verified on-chain: last ~24 h of exact transfers",
+           "Contracts and exchange wallets are not escalated",
+           "Optional: Claude explains answers via the same checks"]
+    textbox(s, x, y + 0.15, w, YB - y - 0.15, [{"runs": p, "bullet": True, "size": 14, "space_after": 5} for p in pts])
+    notes(s, "The dashboard pushes alerts; Ask lets the analyst pull an answer about one account. It combines the live "
+             "sketch with that address's exact transfers from the chain, so every verdict comes with evidence. A sketch "
+             "cycle only counts if the account's exact transfers confirm both hops; this rule came from testing on live "
+             "data, where an exchange wallet was wrongly flagged at first. Claude is optional and only ever phrases what "
+             "the checks returned.")
+
+
 def s_conclusion(s, d):
     set_title(s, "Conclusion and Future Work")
     clear_body(s)
@@ -805,9 +834,9 @@ def s_refs(s):
 
 def main():
     d = json.load(open(os.path.join(HERE, "deck_data.json")))
-    prs = Presentation(os.path.join(HERE, "template_review3_19.pptx"))
+    prs = Presentation(os.path.join(HERE, "template_review3_20.pptx"))
     sl = list(prs.slides)
-    assert len(sl) == 19, len(sl)
+    assert len(sl) == 20, len(sl)
     s_title(sl[0])
     # sl[1]: approval-mail slide stays exactly as the template gives it (paste the guide's mail there)
     notes(sl[1], "Paste the guide's approval mail screenshot here (it had to be sent before 21-10-2026).")
@@ -825,9 +854,10 @@ def main():
     s_results_detect(sl[13], d)
     s_results_system(sl[14], d)
     s_demo(sl[15])
-    s_conclusion(sl[16], d)
-    s_outcome(sl[17])
-    s_refs(sl[18])
+    s_ask(sl[16])
+    s_conclusion(sl[17], d)
+    s_outcome(sl[18])
+    s_refs(sl[19])
     out = os.path.join(HERE, "Review3_BidirFlow.pptx")
     prs.save(out)
     print("wrote", out)

@@ -214,6 +214,29 @@ class BidirFlowDetector:
                  "bound": bound, "certified": bool(v["R"][i] > bound), "p_value": float(pv[i])}
                 for i, m in enumerate(metas)], delta
 
+    def pair_stats(self, a_id, b_id, asset):
+        """Sketch view of one pair (a, b, asset): score, matched volume, a->b / b->a, round trips,
+        balance and p-value. Directions are reported from a's point of view."""
+        k, s = pair_keys(np.array([a_id], dtype=np.uint64), np.array([b_id], dtype=np.uint64),
+                         np.array([asset], dtype=np.uint64))
+        v, c, lv = self.edge.estimate(k), self.edge_n.estimate(k), self.edge_l.estimate(k)
+        score = self._score(self.edge, self.edge_l, self.edge_n, k)
+        pv = self._p_values(score, self._null_scores(self.edge, self.edge_l, self.edge_n))
+        fwd, bwd = (v["fwd"][0], v["bwd"][0]) if s[0] > 0 else (v["bwd"][0], v["fwd"][0])
+        return {"score": float(score[0]), "R": float(v["R"][0]), "a_to_b": float(fwd), "b_to_a": float(bwd),
+                "round_trips": float(c["R"][0]) / 2.0, "balance": float(lv["R"][0] / max(lv["M"][0], 1e-12)),
+                "p_value": float(pv[0]), "bound": self.edge.error_bound()[0]}
+
+    def node_stats(self, node_id, asset):
+        """Sketch view of one account (node, asset): pass-through score, inflow, outflow, passes, p-value."""
+        k = node_keys(np.array([node_id], dtype=np.uint64), np.array([asset], dtype=np.uint64))
+        v, c, lv = self.node.estimate(k), self.node_n.estimate(k), self.node_l.estimate(k)
+        score = self._score(self.node, self.node_l, self.node_n, k)
+        pv = self._p_values(score, self._null_scores(self.node, self.node_l, self.node_n))
+        return {"score": float(score[0]), "P": float(v["R"][0]), "inflow": float(v["fwd"][0]),
+                "outflow": float(v["bwd"][0]), "passes": float(c["R"][0]) / 2.0,
+                "balance": float(lv["R"][0] / max(lv["M"][0], 1e-12)), "p_value": float(pv[0])}
+
     def _space(self, space):
         return {"usd": (self.edge, self.node), "log": (self.edge_l, self.node_l),
                 "count": (self.edge_n, self.node_n)}[space]

@@ -3,7 +3,9 @@
     python dashboard/server.py                       # live Ethereum mainnet
     python dashboard/server.py --replay data/eth_transfers.csv.gz --inject --speed 50
 
-Open http://localhost:8765
+Open http://localhost:8765 . The "Ask" box (POST /api/ask) checks an address, a pair of addresses,
+a transaction hash, or a plain question against the live sketches and the exact recent history.
+With `pip install anthropic` and an API key, free-form questions can also be answered by Claude.
 """
 
 import argparse
@@ -13,6 +15,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 import numpy as np
 
@@ -22,7 +25,12 @@ sys.path.insert(0, ROOT)
 from bidirflow import BidirFlowDetector  # noqa: E402
 from bidirflow.ethereum import (RPC, SYMBOLS, ContractCache, fetch_range, live_blocks, load_csv,  # noqa: E402
                                 rows_to_batch, to_usd, usd_prices)
+from bidirflow.assistant import Assistant  # noqa: E402
+from bidirflow.history import ChainHistory, RecordedHistory  # noqa: E402
 from bidirflow.inject import inject  # noqa: E402
+from bidirflow.query import QueryEngine  # noqa: E402
+
+MAX_BODY = 4096
 
 
 class State:
@@ -37,6 +45,8 @@ class State:
         self.snapshot = {"status": "warming up"}
         self.planted = set()       # labels of injected accounts (replay mode)
         self.error = None
+        self.cycles = []           # latest cycles (raw), shared with the query engine
+        self.replay_pos = 0        # rows of the replay batch processed so far
 
 
 def ingest_live(st, rpc, warm_blocks):
@@ -67,11 +77,15 @@ def ingest_live(st, rpc, warm_blocks):
             st.history = st.history[-300:]
 
 
-def ingest_replay(st, path, do_inject, speed):
+def load_replay(st, path, do_inject):
     batch = load_csv(path)
     if do_inject:
         batch, lab = inject(batch, n_wash=40, n_rings=20, seed=7)
         st.planted = {a for p in lab["wash_pairs"] for a in p[:2]} | {m for ms, _ in lab["rings"] for m in ms}
+    return batch
+
+
+def ingest_replay(st, batch, speed):
     blocks = batch["block"]
     uniq, starts = np.unique(blocks, return_index=True)
     bounds = list(starts) + [blocks.size]
@@ -86,6 +100,7 @@ def ingest_replay(st, path, do_inject, speed):
             ms = (time.perf_counter() - t0) * 1e3
         with st.lock:
             st.head_block = int(uniq[i])
+            st.replay_pos = int(bounds[i + 1])
             st.history.append((time.time(), int(uniq[i]), int(b["src"].size), ms))
             st.history = st.history[-300:]
         time.sleep(max(0.0, 12.0 / speed - (time.perf_counter() - wall)))
@@ -108,6 +123,7 @@ def snapshot_loop(st, contracts, every=3.0, cycle_every=15.0):
                 stats = st.det.stats()
                 if time.time() - last_cycles > cycle_every:
                     cycles = st.det.cycles(top_nodes=2000, max_cycles=25, exclude=known)
+                    st.cycles = [dict(c) for c in cycles]
                     last_cycles = time.time()
                 hist = list(st.history)
                 head = st.head_block
@@ -148,29 +164,56 @@ def snapshot_loop(st, contracts, every=3.0, cycle_every=15.0):
         time.sleep(every)
 
 
-def make_handler(st):
+def make_handler(st, engine, assistant):
     index = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"), "rb").read()
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
 
-        def do_GET(self):
-            if self.path.startswith("/api/snapshot"):
-                with st.lock:
-                    body = json.dumps(st.snapshot, default=float).encode()
-                ctype = "application/json"
-            elif self.path in ("/", "/index.html"):
-                body, ctype = index, "text/html; charset=utf-8"
-            else:
-                self.send_error(404)
-                return
-            self.send_response(200)
+        def _send(self, body, ctype="application/json", code=200):
+            self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def do_GET(self):
+            path = urlsplit(self.path).path      # ignore ?q=... (handled by the page itself)
+            if path == "/api/snapshot":
+                with st.lock:
+                    body = json.dumps(st.snapshot, default=float).encode()
+                self._send(body)
+            elif path == "/api/capabilities":
+                self._send(json.dumps({"ai": assistant.available, "ai_error": assistant.error,
+                                       "history": engine.history.source}).encode())
+            elif path in ("/", "/index.html"):
+                self._send(index, "text/html; charset=utf-8")
+            else:
+                self.send_error(404)
+
+        def do_POST(self):
+            if urlsplit(self.path).path != "/api/ask":
+                self.send_error(404)
+                return
+            n = int(self.headers.get("Content-Length", "0") or 0)
+            if n <= 0 or n > MAX_BODY:
+                self._send(b'{"error": "empty or too large request"}', code=400)
+                return
+            try:
+                req = json.loads(self.rfile.read(n))
+                q = str(req.get("q", ""))[:1000]
+            except (ValueError, AttributeError):
+                self._send(b'{"error": "invalid JSON"}', code=400)
+                return
+            t0 = time.perf_counter()
+            if req.get("ai") and assistant.available:
+                out = {"mode": "ai", **assistant.ask(q)}
+            else:
+                out = {"mode": "engine", "answer": engine.ask(q)}
+            out["ms"] = (time.perf_counter() - t0) * 1e3
+            self._send(json.dumps(out, default=float).encode())
 
     return H
 
@@ -184,6 +227,7 @@ def main():
     ap.add_argument("--warm-blocks", type=int, default=300, help="(live) blocks to backfill at start")
     ap.add_argument("--half-life", type=float, default=3600.0, help="seconds; 0 = no decay")
     ap.add_argument("--width", type=int, default=1 << 16)
+    ap.add_argument("--lookback", type=int, default=7200, help="(live) blocks of exact history per question (~24 h)")
     a = ap.parse_args()
 
     det = BidirFlowDetector(width=a.width, node_width=a.width, capacity=4096, half_life=a.half_life or None)
@@ -192,10 +236,25 @@ def main():
     contracts = ContractCache(rpc, path=os.path.join(ROOT, "data", "contracts.json"))
     os.makedirs(os.path.join(ROOT, "data"), exist_ok=True)
 
+    replay_batch = load_replay(st, a.replay, a.inject) if a.replay else None
+    if replay_batch is not None:
+        history = RecordedHistory(replay_batch, lambda: st.replay_pos)
+    else:
+        history = ChainHistory(rpc, lookback_blocks=a.lookback, price_fn=lambda: st.prices)
+
+    def status():
+        with st.lock:
+            snap = dict(st.snapshot)
+        return {k: snap.get(k) for k in ("mode", "head_block", "events", "throughput_eps", "memory_mib")}
+
+    engine = QueryEngine(det, st.lock, history, contracts, planted=st.planted, cycles_fn=lambda: st.cycles,
+                         status_fn=status)
+    assistant = Assistant(engine)
+
     def run_ingest():
         try:
             if a.replay:
-                ingest_replay(st, a.replay, a.inject, a.speed)
+                ingest_replay(st, replay_batch, a.speed)
             else:
                 ingest_live(st, rpc, a.warm_blocks)
         except Exception as e:
@@ -204,8 +263,9 @@ def main():
 
     threading.Thread(target=run_ingest, daemon=True).start()
     threading.Thread(target=snapshot_loop, args=(st, contracts), daemon=True).start()
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(st))
-    print(f"BidirFlow dashboard on http://localhost:{a.port}  ({st.mode})", flush=True)
+    srv = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(st, engine, assistant))
+    print(f"BidirFlow dashboard on http://localhost:{a.port}  ({st.mode}); Claude answers: "
+          f"{'on' if assistant.available else 'off'}", flush=True)
     srv.serve_forever()
 
 

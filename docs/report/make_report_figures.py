@@ -130,13 +130,14 @@ def actor(ax, x, y, name):
 
 
 def use_case():
-    W, H = 16.0, 10.6
+    W, H = 16.0, 12.3
     fig, ax, c = new(W, H)
-    ax.add_patch(FancyBboxPatch((3.3, 0.2), 9.4, 10.2, boxstyle="round,pad=0,rounding_size=0.3",
+    ax.add_patch(FancyBboxPatch((3.3, 0.2), 9.4, 11.9, boxstyle="round,pad=0,rounding_size=0.3",
                                 facecolor=F["aux"], edgecolor=EDGE, lw=1.1, zorder=1))
     ax.text(8.0, 0.6, "BidirFlow system", ha="center", fontsize=9, fontweight="bold", color=TEXT)
     left = {"pairs": (6.0, 3.6, "View reciprocal\npairs"), "nodes": (6.0, 5.3, "View pass-through\naccounts"),
-            "cycles": (6.0, 7.0, "View circular\nflows"), "hide": (6.0, 8.7, "Hide smart\ncontracts")}
+            "cycles": (6.0, 7.0, "View circular\nflows"), "hide": (6.0, 8.7, "Hide smart\ncontracts"),
+            "ask": (6.0, 10.6, "Ask about an address,\npair or transaction")}
     right = {"fetch": (10.0, 3.6, "Fetch historical\ntransfers"), "replay": (10.0, 5.3, "Replay with planted\nground truth"),
              "bench": (10.0, 7.0, "Run benchmark"), "report": (10.0, 8.7, "Generate report\nand figures")}
     top = (8.0, 1.75, "Monitor live\ntransfer stream")
@@ -154,6 +155,8 @@ def use_case():
     ax.plot([n[0] - 0.5, right["fetch"][0] + 1.6], [n[1], right["fetch"][1]], color=EDGE, lw=0.9)
     arrow(ax, (10.0, 5.9), (10.0, 6.4), None, dashed=True)
     ax.text(10.15, 6.15, "«include»", fontsize=6.8, color=MUTED, ha="left", va="center")
+    cl = actor(ax, 14.6, 9.4, "Claude API\n(optional)")
+    ax.plot([cl[0] - 0.5, left["ask"][0] + 1.6], [cl[1], left["ask"][1]], color=EDGE, lw=0.9, linestyle=(0, (4, 3)))
     save(fig, "use_case.png")
 
 
