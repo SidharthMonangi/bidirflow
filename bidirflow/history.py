@@ -131,3 +131,27 @@ class RecordedHistory:
         pos = self.position_fn()
         ids = [i for i in self._tx_index.get(tx_hash.lower(), []) if i < pos]
         return self._rows(ids) if ids else None
+
+
+class PlantedHistory:
+    """Live history plus the planted demo transfers (LivePlanter.ledger): planted accounts have
+    no on-chain transfers, so their exact history is the ledger itself."""
+
+    def __init__(self, chain, planter):
+        self.chain = chain
+        self.planter = planter
+        self.source = chain.source + " + planted demo transfers"
+
+    def window(self):
+        return self.chain.window()
+
+    def transfers_of(self, address):
+        a = address.lower()
+        if a in self.planter.labels:
+            start, end = self.chain.window()
+            rows = [r for r in self.planter.ledger if (r[4] == a or r[5] == a) and r[0] >= start]
+            return rows, (start, end)
+        return self.chain.transfers_of(address)
+
+    def transfers_in_tx(self, tx_hash):
+        return self.chain.transfers_in_tx(tx_hash)

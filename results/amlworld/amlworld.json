@@ -1,0 +1,112 @@
+{
+  "data": {
+    "transfers": 5078345,
+    "accounts": 515088,
+    "attempts": 370,
+    "mules": {
+      "FAN-OUT": 0,
+      "CYCLE": 271,
+      "GATHER-SCATTER": 53,
+      "STACK": 229,
+      "RANDOM": 150,
+      "BIPARTITE": 0,
+      "FAN-IN": 0,
+      "SCATTER-GATHER": 309
+    }
+  },
+  "mule_AP": {
+    "BidirFlow pass-through wash score (ours)": {
+      "AP": 0.0028225972947089587,
+      "AUC": 0.5824117734219808,
+      "P@k": 0.005257623554153523,
+      "R@k": 0.005257623554153523,
+      "k": 951
+    },
+    "BidirFlow pass-through P in USD (ours)": {
+      "AP": 0.0044213545405217235,
+      "AUC": 0.5825773547801978,
+      "P@k": 0.03259726603575184,
+      "R@k": 0.03259726603575184,
+      "k": 951
+    },
+    "Exact wash score (unbounded memory)": {
+      "AP": 0.005190179294789207,
+      "AUC": 0.7918054385351915,
+      "P@k": 0.007360672975814932,
+      "R@k": 0.007360672975814932,
+      "k": 951
+    },
+    "Exact P in USD (unbounded memory)": {
+      "AP": 0.008841823770631859,
+      "AUC": 0.846105114483791,
+      "P@k": 0.03785488958990536,
+      "R@k": 0.03785488958990536,
+      "k": 951
+    },
+    "Total account volume (exact)": {
+      "AP": 0.004266738440455504,
+      "AUC": 0.7090110243379367,
+      "P@k": 0.0031545741324921135,
+      "R@k": 0.0031545741324921135,
+      "k": 951
+    }
+  },
+  "by_pattern": {
+    "CYCLE": {
+      "BidirFlow pass-through wash score (ours)": 0.0007968935706011539,
+      "BidirFlow pass-through P in USD (ours)": 0.001762224338154227,
+      "Exact wash score (unbounded memory)": 0.0016008412988486828,
+      "Exact P in USD (unbounded memory)": 0.0029364009438266818,
+      "Total account volume (exact)": 0.0012657769745408017
+    },
+    "GATHER-SCATTER": {
+      "BidirFlow pass-through wash score (ours)": 0.00027761929765480326,
+      "BidirFlow pass-through P in USD (ours)": 0.0005905025966527028,
+      "Exact wash score (unbounded memory)": 0.0005089225181148221,
+      "Exact P in USD (unbounded memory)": 0.0014069346428473674,
+      "Total account volume (exact)": 0.0006612438211986755
+    },
+    "RANDOM": {
+      "BidirFlow pass-through wash score (ours)": 0.00047622906061824474,
+      "BidirFlow pass-through P in USD (ours)": 0.0014434349739539055,
+      "Exact wash score (unbounded memory)": 0.0007749101172768477,
+      "Exact P in USD (unbounded memory)": 0.002208976955286495,
+      "Total account volume (exact)": 0.0007298301003650134
+    },
+    "SCATTER-GATHER": {
+      "BidirFlow pass-through wash score (ours)": 0.0010212123859109623,
+      "BidirFlow pass-through P in USD (ours)": 0.0013328350158653929,
+      "Exact wash score (unbounded memory)": 0.001798979703500504,
+      "Exact P in USD (unbounded memory)": 0.003051666200926696,
+      "Total account volume (exact)": 0.0013605760042439828
+    },
+    "STACK": {
+      "BidirFlow pass-through wash score (ours)": 0.0006899274383334513,
+      "BidirFlow pass-through P in USD (ours)": 0.000960205738990011,
+      "Exact wash score (unbounded memory)": 0.0012488359156218201,
+      "Exact P in USD (unbounded memory)": 0.001992288972806479,
+      "Total account volume (exact)": 0.0010629600888836903
+    }
+  },
+  "online": {
+    "throughput_eps": 175829.1842090641,
+    "memory_mib": 32.002410888671875,
+    "mule_precision@1000": 0.005,
+    "laundering_precision@1000": 0.016
+  },
+  "cycles": {
+    "labelled_cycles": 54,
+    "labelled_3_to_5": 19,
+    "count": {
+      "recovered": 0,
+      "reported": 0,
+      "reported_laundering": 0
+    },
+    "usd": {
+      "recovered": 0,
+      "reported": 0,
+      "reported_laundering": 0
+    }
+  },
+  "runtime_s": 144.79335808753967
+}

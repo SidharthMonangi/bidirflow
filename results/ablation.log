@@ -1,0 +1,36 @@
+v1 (float64 at width w) seed 0: AP=0.895 P@60=0.900 rings=0.567 false cycles=0 other=1 search=2.2s (13s)
+v1 (float64 at width w) seed 1: AP=0.870 P@60=0.867 rings=0.667 false cycles=0 other=1 search=2.1s (13s)
+v1 (float64 at width w) seed 2: AP=0.850 P@60=0.867 rings=0.800 false cycles=0 other=1 search=2.1s (13s)
+v1 (float64 at width w) seed 3: AP=0.908 P@60=0.900 rings=0.600 false cycles=0 other=1 search=2.3s (14s)
+v1 (float64 at width w) seed 4: AP=0.787 P@60=0.800 rings=0.533 false cycles=0 other=1 search=1.8s (13s)
+v1 (float64 at width w) MEAN: AP=0.862±0.042 P@60=0.867 rings=0.633 false cycles=0.0
+v1 + Count-Mean-Min seed 0: AP=0.878 P@60=0.850 rings=0.000 false cycles=0 other=0 search=2.1s (13s)
+v1 + Count-Mean-Min seed 1: AP=0.852 P@60=0.800 rings=0.033 false cycles=0 other=0 search=2.1s (13s)
+v1 + Count-Mean-Min seed 2: AP=0.814 P@60=0.800 rings=0.000 false cycles=0 other=0 search=2.1s (13s)
+v1 + Count-Mean-Min seed 3: AP=0.901 P@60=0.867 rings=0.000 false cycles=0 other=0 search=2.8s (13s)
+v1 + Count-Mean-Min seed 4: AP=0.817 P@60=0.767 rings=0.000 false cycles=0 other=0 search=2.6s (14s)
+v1 + Count-Mean-Min MEAN: AP=0.852±0.034 P@60=0.817 rings=0.007 false cycles=0.0
+v1 + looser hops (q=0.998) seed 0: AP=0.895 P@60=0.900 rings=0.800 false cycles=26 other=49 search=3.2s (14s)
+v1 + looser hops (q=0.998) seed 1: AP=0.870 P@60=0.867 rings=0.800 false cycles=31 other=54 search=3.1s (13s)
+v1 + looser hops (q=0.998) seed 2: AP=0.850 P@60=0.867 rings=0.867 false cycles=28 other=52 search=2.4s (13s)
+v1 + looser hops (q=0.998) seed 3: AP=0.908 P@60=0.900 rings=0.800 false cycles=30 other=53 search=3.1s (13s)
+v1 + looser hops (q=0.998) seed 4: AP=0.787 P@60=0.800 rings=0.700 false cycles=29 other=58 search=3.5s (15s)
+v1 + looser hops (q=0.998) MEAN: AP=0.862±0.042 P@60=0.867 rings=0.793 false cycles=28.8
+v1 + looser hops + 2-sketch check seed 0: AP=0.895 P@60=0.900 rings=0.767 false cycles=0 other=13 search=3.3s (14s)
+v1 + looser hops + 2-sketch check seed 1: AP=0.870 P@60=0.867 rings=0.767 false cycles=0 other=13 search=3.0s (14s)
+v1 + looser hops + 2-sketch check seed 2: AP=0.850 P@60=0.867 rings=0.867 false cycles=0 other=14 search=3.3s (14s)
+v1 + looser hops + 2-sketch check seed 3: AP=0.908 P@60=0.900 rings=0.733 false cycles=0 other=12 search=2.9s (14s)
+v1 + looser hops + 2-sketch check seed 4: AP=0.787 P@60=0.800 rings=0.700 false cycles=0 other=16 search=3.1s (14s)
+v1 + looser hops + 2-sketch check MEAN: AP=0.862±0.042 P@60=0.867 rings=0.767 false cycles=0.0
+compact (final)    seed 0: AP=0.965 P@60=0.933 rings=0.900 false cycles=0 other=42 search=1.5s (11s)
+compact (final)    seed 1: AP=0.944 P@60=0.933 rings=0.900 false cycles=0 other=40 search=1.4s (12s)
+compact (final)    seed 2: AP=0.925 P@60=0.883 rings=0.900 false cycles=0 other=40 search=2.1s (12s)
+compact (final)    seed 3: AP=0.987 P@60=0.950 rings=0.833 false cycles=0 other=42 search=1.9s (12s)
+compact (final)    seed 4: AP=0.959 P@60=0.950 rings=0.833 false cycles=0 other=42 search=2.1s (12s)
+compact (final)    MEAN: AP=0.956±0.021 P@60=0.930 rings=0.873 false cycles=0.0
+compact + 2-sketch check seed 0: AP=0.965 P@60=0.933 rings=0.867 false cycles=0 other=30 search=2.1s (12s)
+compact + 2-sketch check seed 1: AP=0.944 P@60=0.933 rings=0.833 false cycles=0 other=28 search=1.9s (12s)
+compact + 2-sketch check seed 2: AP=0.925 P@60=0.883 rings=0.867 false cycles=0 other=28 search=1.7s (12s)
+compact + 2-sketch check seed 3: AP=0.987 P@60=0.950 rings=0.767 false cycles=0 other=30 search=1.6s (12s)
+compact + 2-sketch check seed 4: AP=0.959 P@60=0.950 rings=0.767 false cycles=0 other=30 search=1.6s (12s)
+compact + 2-sketch check MEAN: AP=0.956±0.021 P@60=0.930 rings=0.820 false cycles=0.0

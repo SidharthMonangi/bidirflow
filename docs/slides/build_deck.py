@@ -2,8 +2,8 @@
 
     python docs/slides/build_deck.py            (needs: pip install python-pptx)
 
-Input : docs/slides/template_review3_20.pptx  - the college template with the extra slides
-        already duplicated (20 slides, in final order)
+Input : docs/slides/template_review3_21.pptx  - the college template with the extra slides
+        already duplicated (21 slides, in final order)
         docs/slides/deck_data.json            - numbers from results/ (python docs/slides/deck_data.py)
         docs/figures/slides/*.png, docs/slides/assets/*.png
 Output: docs/slides/Review3_BidirFlow.pptx
@@ -484,7 +484,7 @@ def s_fr(s):
           "Attach an error bound and p-value to every alert; flag smart contracts",
           "Live dashboard, plus a replay mode with planted ground truth",
           "Reproducible benchmark against an exact oracle and baselines"]
-    nfr = ["≥ 100k transfers/s (measured 142k)",
+    nfr = ["≥ 100k transfers/s (measured 176k)",
            "Fixed memory ≤ 32 MiB, independent of accounts",
            "< 10 ms processing per block (measured 3–9 ms)",
            "Runs on a laptop: Python 3.10+, numpy, matplotlib",
@@ -618,8 +618,9 @@ def s_results_detect(s, d):
         stat(s, 8.3, y, 4.43, 1.18, num, lab, num_size=28)
         y += 1.33
     notes(s, "The grey bars show why the wash score matters: matched volume alone (0.10 to 0.23) is swamped by "
-             "real high-volume two-way traffic. Adding round trips and balance takes us to 0.86, close to the "
-             "exact score's 0.98. MIDAS-R looks for bursts, so it misses steady wash trading entirely.")
+             f"real high-volume two-way traffic. Adding round trips and balance takes us to {ours:.2f}, close to the "
+             f"exact score's {ap['Exact wash score (unbounded memory)'][0]:.2f}. MIDAS-R looks for bursts, so it "
+             "misses steady wash trading entirely.")
 
 
 def s_results_system(s, d):
@@ -693,6 +694,76 @@ def s_results_system(s, d):
              "never grows), and very small wash trades (bottom quarter of amounts) are hard for the sketch.")
 
 
+def s_validation(s, d):
+    set_title(s, "Experiments and Results: Validation")
+    clear_body(s)
+    # left: design ablation on the original window (5 seeds)
+    ab = d["ablation"]
+    order = [("v1 (float64 at width w)", "First version"),
+             ("v1 + Count-Mean-Min", "+ Count-Mean-Min (unbiased total)"),
+             ("v1 + looser hops (q=0.998)", "+ looser cycle threshold"),
+             ("v1 + looser hops + 2-sketch check", "+ looser threshold, 2-sketch check"),
+             ("compact (final)", "Final: 32-bit counters, 2× width")]
+    cd = CategoryChartData()
+    cd.categories = [lab for _, lab in reversed(order)]
+    cd.add_series("Wash-pair AP", [ab[k]["pair_AP"][0] for k, _ in reversed(order)])
+    cd.add_series("Rings recovered", [ab[k]["rings"][0] for k, _ in reversed(order)])
+    gf = s.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, I(X0), I(Y0 - 0.05), I(7.0), I(4.75), cd)
+    ch = gf.chart
+    style_chart(ch, 11)
+    chart_title(ch, "Ablation: same memory, 5 seeds", 13)
+    ch.has_legend = True
+    ch.legend.position = XL_LEGEND_POSITION.BOTTOM
+    ch.legend.include_in_layout = False
+    plot = ch.plots[0]
+    plot.gap_width = 45
+    plot.has_data_labels = True
+    dl = plot.data_labels
+    dl.number_format, dl.number_format_is_linked = "0.00", False
+    dl.position = XL_LABEL_POSITION.OUTSIDE_END
+    dl.font.size = Pt(10)
+    va = ch.value_axis
+    va.minimum_scale, va.maximum_scale, va.major_unit = 0, 1.15, 0.2
+    va.tick_labels.number_format, va.tick_labels.number_format_is_linked = "0.0", False
+    axis_quiet(va)
+    axis_quiet(ch.category_axis, gridlines=False)
+    for ser, col in zip(ch.series, (RED, NAVY)):
+        ser.format.fill.solid()
+        ser.format.fill.fore_color.rgb = col
+    fc = [ab[k]["false_cycles"][0] for k, _ in order]
+    textbox(s, X0, Y0 + 4.75, 7.0, YB - Y0 - 4.75, [{"runs": (
+        f"False cycles per run: {fc[0]:.0f} / {fc[1]:.0f} / {fc[2]:.0f} / {fc[3]:.0f} / {fc[4]:.0f} (top to bottom). "
+        "A looser threshold finds more rings but invents cycles; a second, independently hashed sketch removes them."),
+        "size": 12, "color": MUTED}])
+    # right: held-out window and external data
+    h, ho = d["heldout"], d["heldout"]["online"]
+    hap = h["pairs_ap"]
+    ah = d["ablation_heldout"]
+    x = 7.75
+    w = 12.73 - x
+    stats = [(f"{hap['BidirFlow wash score (ours)'][0]:.2f}",
+              f"AP on a second 12 h window, untouched while tuning (exact: {hap['Exact wash score (unbounded memory)'][0]:.2f})"),
+             (f"{ho['rings_recovered']*100:.0f}%",
+              f"rings recovered there; {ho['cycles_not_injected'] - ho['cycles_not_injected_but_real']:.0f} false cycles per run, "
+              f"0 with the 2-sketch check ({ah['compact + 2-sketch check']['rings'][0]*100:.0f}% rings)")]
+    y = Y0
+    for num, lab in stats:
+        stat(s, x, y, w, 1.3, num, lab, num_size=26)
+        y += 1.45
+    aml = d["amlworld"]
+    card(s, x, y, w, YB - y)
+    textbox(s, x + 0.2, y + 0.1, w - 0.4, YB - y - 0.2, [
+        {"runs": "External labels: IBM AMLworld", "size": 15, "bold": True, "color": NAVY, "space_after": 4},
+        {"runs": (f"{aml['data']['transfers']/1e6:.1f} M bank transfers, {aml['data']['attempts']} labelled laundering "
+                  "attempts. Mules there pass money on once, like everyone else: even the exact score is near chance "
+                  f"(AP {aml['mule_AP']['Exact P in USD (unbounded memory)']['AP']:.3f}). BidirFlow is for repeated "
+                  "round trips, not one-shot laundering."), "size": 13, "space_after": 0}])
+    notes(s, "Three checks an examiner asks for. Ablation: the final design gains accuracy at the same memory by "
+             "storing the count and log sketches in 32-bit counters at twice the width. Held-out: a second 12-hour "
+             "window a week earlier, never used for tuning, gives the same picture. AMLworld: on someone else's "
+             "labels for a different crime (one-shot bank laundering) the method does not help, which marks its scope.")
+
+
 def s_demo(s):
     set_title(s, "Project Demonstration")
     clear_body(s)
@@ -701,24 +772,25 @@ def s_demo(s):
     pic.line.width = Pt(0.75)
     x = 6.3
     w = 12.73 - x
-    textbox(s, x, Y0, w, 0.4, [{"runs": "Live mode (Ethereum mainnet)", "size": 16, "bold": True, "color": NAVY}])
+    textbox(s, x, Y0, w, 0.4, [{"runs": "Live mainnet, with planted demo cases", "size": 16, "bold": True, "color": NAVY}])
     card(s, x, Y0 + 0.45, w, 0.5, fill=TINT)
-    textbox(s, x + 0.15, Y0 + 0.45, w - 0.3, 0.5, [{"runs": "python dashboard/server.py", "font": MONO, "size": 13}],
-            anchor=MSO_ANCHOR.MIDDLE)
+    textbox(s, x + 0.15, Y0 + 0.45, w - 0.3, 0.5, [{"runs": "python dashboard/server.py --inject", "font": MONO,
+                                                    "size": 13}], anchor=MSO_ANCHOR.MIDDLE)
     textbox(s, x, Y0 + 1.15, w, 0.4, [{"runs": "Replay with planted ground truth", "size": 16, "bold": True, "color": NAVY}])
     card(s, x, Y0 + 1.6, w, 0.75, fill=TINT)
     textbox(s, x + 0.15, Y0 + 1.6, w - 0.3, 0.75, [{"runs": "python dashboard/server.py --replay\n"
                                                            "  data/eth_transfers.csv.gz --inject --speed 60",
                                                     "font": MONO, "size": 13, "space_after": 0}], anchor=MSO_ANCHOR.MIDDLE)
-    pts = ["KPIs: block, transfers, chain rate, speed, fixed memory",
+    pts = ["Live --inject plants 3 wash pairs + 2 rings into real blocks: a known HIGH case",
+           "KPIs: block, transfers, chain rate, speed, fixed memory",
            "Wash pairs ranked by score; planted ones rise to the top",
            "Pass-through accounts with in/out balance",
-           "Circular flows: unmarked rows are real cycles found on Ethereum",
-           "Toggle to hide smart contracts (DEX pools, routers)"]
+           "Circular flows: unmarked rows are real cycles found on Ethereum"]
     textbox(s, x, Y0 + 2.6, w, YB - Y0 - 2.6, [{"runs": p, "bullet": True, "size": 15, "space_after": 6} for p in pts])
-    notes(s, "Run the replay first (about 4 minutes at speed 60) so planted rows appear, then switch to live "
-             "mode to show it running on the real network right now. Screenshot: replay after ~10 h of data, "
-             "top 13 contract-free pairs all planted wash trades.")
+    notes(s, "Start the live demo (--inject) before the review: its start-up log prints the planted addresses; "
+             "after a few minutes asking about one gives HIGH next to real mainnet accounts. The replay works "
+             "offline if the network is down. Screenshot: replay after ~10 h of data, top 13 contract-free pairs "
+             "all planted wash trades.")
 
 
 def s_ask(s):
@@ -759,10 +831,10 @@ def s_conclusion(s, d):
              f"{ap['Count-Min total volume'][0]:.2f} for Count-Min heavy hitters and {ap['MIDAS-R'][0]:.2f} for MIDAS-R",
              f"Runs live on mainnet at {d['throughput']['events_per_sec']/1000:.0f}k transfers/s in "
              f"{d['memory']['bidirflow_mib']:.1f} MiB, every alert with a bound and p-value",
-             "Limits: very small manipulations are hard, and labels are planted, not confirmed fraud cases"]
+             "Limits: very small trades are hard; labels are planted; one-shot laundering (AMLworld) is out of scope"]
     future = ["FPGA / P4 switch version (claimed in the patent)",
               "Integration with UPI or bank payment switches",
-              "Evaluation on labelled AMLworld data [12]",
+              "A dedicated tier for very small transfers",
               "Decode DEX swaps to catch cross-token round trips",
               "Merge sketches across sites (they are linear)"]
     ch_ = 3.95
@@ -834,9 +906,9 @@ def s_refs(s):
 
 def main():
     d = json.load(open(os.path.join(HERE, "deck_data.json")))
-    prs = Presentation(os.path.join(HERE, "template_review3_20.pptx"))
+    prs = Presentation(os.path.join(HERE, "template_review3_21.pptx"))
     sl = list(prs.slides)
-    assert len(sl) == 20, len(sl)
+    assert len(sl) == 21, len(sl)
     s_title(sl[0])
     # sl[1]: approval-mail slide stays exactly as the template gives it (paste the guide's mail there)
     notes(sl[1], "Paste the guide's approval mail screenshot here (it had to be sent before 21-10-2026).")
@@ -853,11 +925,12 @@ def main():
     s_results_setup(sl[12], d)
     s_results_detect(sl[13], d)
     s_results_system(sl[14], d)
-    s_demo(sl[15])
-    s_ask(sl[16])
-    s_conclusion(sl[17], d)
-    s_outcome(sl[18])
-    s_refs(sl[19])
+    s_validation(sl[15], d)
+    s_demo(sl[16])
+    s_ask(sl[17])
+    s_conclusion(sl[18], d)
+    s_outcome(sl[19])
+    s_refs(sl[20])
     out = os.path.join(HERE, "Review3_BidirFlow.pptx")
     prs.save(out)
     print("wrote", out)

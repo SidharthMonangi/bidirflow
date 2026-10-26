@@ -3,12 +3,13 @@
 Claude never sees raw data it did not ask for: it calls check_address / check_pair / check_transaction /
 top_wash_pairs / top_pass_through_accounts / circular_flows / system_status, and writes the answer from
 their results. Off unless the `anthropic` package is installed and credentials are available
-(ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, or an `ant auth login` profile).
+(ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, or ANTHROPIC_PROFILE naming an `ant auth login` profile).
 
     pip install anthropic
 """
 
 import json
+import os
 
 MODEL = "claude-opus-5-5"
 MAX_TOOL_ROUNDS = 6
@@ -73,12 +74,17 @@ class Assistant:
     def __init__(self, engine):
         self.engine = engine
         self.error = None
+        self.client = None
+        # newer SDKs build a client even without credentials and only fail on the first call,
+        # so the Claude switch is offered only when credentials are configured explicitly
+        if not any(os.environ.get(v) for v in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE")):
+            self.error = "no ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or ANTHROPIC_PROFILE set"
+            return
         try:
             import anthropic  # noqa: F401
             self._anthropic = anthropic
             self.client = anthropic.Anthropic()
-        except Exception as e:      # package missing or no credentials
-            self.client = None
+        except Exception as e:      # package missing or credentials rejected
             self.error = f"{type(e).__name__}: {e}"
 
     @property

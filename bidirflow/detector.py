@@ -91,13 +91,21 @@ class CandidateStore:
 
 class BidirFlowDetector:
     def __init__(self, width=1 << 16, depth=5, node_width=1 << 16, half_life=None,
-                 capacity=4096, score="wash", gamma=4.0, seed=7):
-        self.edge = MatchedVolumeSketch(width, depth, seed=seed, half_life=half_life)
-        self.edge_n = MatchedVolumeSketch(width, depth, seed=seed + 500, half_life=half_life)
-        self.edge_l = MatchedVolumeSketch(width, depth, seed=seed + 900, half_life=half_life)
-        self.node = MatchedVolumeSketch(node_width, depth, seed=seed + 1000, half_life=half_life)
-        self.node_n = MatchedVolumeSketch(node_width, depth, seed=seed + 1500, half_life=half_life)
-        self.node_l = MatchedVolumeSketch(node_width, depth, seed=seed + 1900, half_life=half_life)
+                 capacity=4096, score="wash", gamma=4.0, seed=7, debias=False, compact=True):
+        """compact=True stores the count and log-amount sketches as float32 at twice the width:
+        the same memory as float64 at `width`, with half the collision noise in the two
+        sketches that drive the wash score and the cycle search."""
+        def mk(w, sd, small):
+            if compact and small:
+                return MatchedVolumeSketch(2 * w, depth, seed=sd, half_life=half_life, debias=debias,
+                                           dtype=np.float32)
+            return MatchedVolumeSketch(w, depth, seed=sd, half_life=half_life, debias=debias)
+        self.edge = mk(width, seed, False)
+        self.edge_n = mk(width, seed + 500, True)
+        self.edge_l = mk(width, seed + 900, True)
+        self.node = mk(node_width, seed + 1000, False)
+        self.node_n = mk(node_width, seed + 1500, True)
+        self.node_l = mk(node_width, seed + 1900, True)
         self.score, self.gamma = score, gamma
         self.pairs = CandidateStore(lambda k: self._score(self.edge, self.edge_l, self.edge_n, k),
                                     self.edge.clock, capacity)
@@ -252,18 +260,29 @@ class BidirFlowDetector:
         est = sketch.estimate(k)
         return np.where(signs > 0, est["fwd"], est["bwd"])
 
-    def cycles(self, top_nodes=1000, max_len=5, max_cycles=50, exclude=None, q=0.9999, space="count"):
+    def cycles(self, top_nodes=1000, max_len=5, max_cycles=50, exclude=None, q=0.9999, space="count",
+               confirm=None, q_confirm=None):
         """Directed cycles (length 3..max_len) among the top pass-through accounts, using
         directed edge weights read back from the edge sketch of the given space
         ('count' = number of transfers, 'log', or 'usd'). Count space is the default:
         a ring repeats many small hops, and per-transfer counts are not swamped by
-        whale-sized collisions the way USD volumes are. Score = bottleneck USD volume."""
+        whale-sized collisions the way USD volumes are. Score = bottleneck USD volume.
+
+        confirm='log': every hop of a candidate cycle must also beat the noise of a second,
+        independently hashed sketch (log-amount space, clipped by its own flow conservation).
+        A hop that is only collision noise in one sketch is very unlikely to be noise in the
+        other as well, so q can be looser (more rings found) at the same false-cycle rate."""
         keys, metas, _ = self._filtered(self.nodes, top_nodes, exclude, lambda m: (m[0],))
         if not metas:
             return []
         edge_sk, node_sk = self._space(space)
         v = node_sk.estimate(keys)
         thr = self.edge_threshold(q, space=space)
+        if confirm:
+            c_edge, c_node = self._space(confirm)
+            cv = c_node.estimate(keys)
+            c_flow = {int(m[2]): (cv["fwd"][i], cv["bwd"][i]) for i, m in enumerate(metas)}
+            c_thr = self.edge_threshold(q_confirm or q, space=confirm)
         by_asset = {}
         for i, (label, asset, nid) in enumerate(metas):
             by_asset.setdefault(asset, []).append((nid, label, v["fwd"][i], v["bwd"][i]))
@@ -291,6 +310,12 @@ class BidirFlowDetector:
             for c in _simple_cycles(adj, W, max_len, max_cycles, members, asset):
                 # report the bottleneck in USD, read from the USD edge sketch
                 ci = np.array(c.pop("idx"))
+                if confirm:
+                    nx = np.roll(ci, -1)
+                    hop = self._directed(c_edge, ids, ci, nx, asset)
+                    cap = np.minimum([c_flow[int(ids[u])][1] for u in ci], [c_flow[int(ids[v])][0] for v in nx])
+                    if not (np.minimum(hop, cap) > c_thr).all():
+                        continue
                 usd = self._directed(self.edge, ids, ci, np.roll(ci, -1), asset)
                 c["bottleneck"] = float(usd.min())
                 c["bottleneck_" + space] = c.pop("bottleneck_w")

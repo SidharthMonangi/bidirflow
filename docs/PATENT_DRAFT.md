@@ -128,7 +128,9 @@ Drawings are in `docs/figures/filing/drawings.pdf` (FIG1–FIG4.png at 300 dpi).
 3. **an edge-tier memory (103)** holding three pairs of arrays, one pair per weighting of each transfer (its value
    in the common currency, a unit count, and the logarithm of one plus the value). Each pair consists of a d × w
    array **C** (203) of unsigned counters and a d × w array **S** (204) of signed counters, addressed by independent
-   row hash functions h_r (202) and sign functions g_r (Fig. 2);
+   row hash functions h_r (202) and sign functions g_r (Fig. 2). The count and log-value pairs hold small numbers,
+   so in the preferred embodiment they use 32-bit counters at width 2w, in the memory that 64-bit counters at
+   width w would take, which halves their collision noise; the value pair keeps 64-bit counters;
 4. **a node-tier memory (104)** with the same structure, keyed by (account, asset), signed +1 for inflow and −1 for
    outflow. Each transfer produces one inflow update and one outflow update;
 5. **a time-decay unit (105)** that multiplies each update by e^{λ(t − t₀)} and each read by e^{−λ(t_now − t₀)},
@@ -173,6 +175,11 @@ C4. Query the same arrays with randomly generated keys that never occurred, and 
 C5. Retain the directed edges with Ŵ > τ, and drop mutual pairs, since two-way flows are reported by the edge tier.
 C6. Enumerate the simple directed cycles of length 3 to L on the retained edges by depth-first search with a step budget.
 C7. Score each cycle by its bottleneck flow in the common currency, read from the value arrays, and output the ranked cycles.
+C8. (Optional.) Before output, confirm each hop of a cycle in a second pair of arrays whose hash functions are
+independent of the first (for example the log-value pair): the hop's directed weight there, clipped by that pair's
+own node-tier inflow and outflow, must also exceed a threshold calibrated on never-seen keys in that pair. Collision
+noise in the two pairs is independent, so a hop that is only noise in one is very unlikely to pass in both. This
+allows a looser threshold in C4, and so more cycles found, at the same false-cycle rate.
 
 ### C. Error guarantee
 
@@ -200,18 +207,29 @@ All estimates fell within the bound of paragraph [012].
 
 [015] **Example 2 — memory.** Exact per-pair tracking needed at least 18.7 MiB after 12 hours and grew by about 23 bytes
 per transfer without limit (≈262 MiB after 7 days at the same rate). The invention used a constant 32.4 MiB for all
-tiers, and with time decay it runs indefinitely without growth or reset.
+tiers (30.0 MiB of arrays and 2.4 MiB of candidates), and with time decay it runs indefinitely without growth or reset.
 
 [016] **Example 3 — detection.** Sixty wash-trading pairs and thirty 3- to 5-account rings were planted in the real
 stream, with amounts drawn from the real amount distribution (5 independent repetitions). With known smart contracts
-excluded, the invention ranked the wash pairs with average precision 0.857 ± 0.044 (exact unbounded-memory computation
+excluded, the invention ranked the wash pairs with average precision 0.956 ± 0.021 (exact unbounded-memory computation
 of the same score: 0.980). At equal memory, a Count-Min total-volume heavy-hitter scheme scored 0.009, and the
 MIDAS-R streaming anomaly detector, given 1.5× the memory, scored 0.000. The precision of the online top-60 report
-was 0.857. The cycle-recovery unit recovered 63% of the planted rings. Every other cycle it reported was
+was 0.930. The cycle-recovery unit recovered 87% of the planted rings. Every other cycle it reported was
 confirmed, against the full transaction data, to really exist on the blockchain.
 
+[016a] **Example 3a — reduced-precision ranking arrays.** With the count and log-value pairs held as 64-bit counters at
+width w = 2^16 instead, in the same memory, the same experiment gave average precision 0.862, online top-60 precision
+0.867 and 63% of rings recovered (5 repetitions). On a second 12-hour window recorded one week earlier and not used
+for tuning, the two configurations gave average precision 0.840 and 0.892. Halving the counter size and doubling the width therefore
+raised all three measures without any extra memory or loss of speed.
+
+[016b] **Example 3b — two-array confirmation of cycle hops (step C8).** With 64-bit arrays at width 2^16, loosening
+the threshold of step C4 from the 0.9999 to the 0.998 quantile raised ring recovery from 63% to 79% but produced
+about 29 false cycles per run. With step C8 added, recovery was 77% and false cycles fell to zero. On the held-out
+window, step C8 also removed the 3 false cycles per run of the preferred embodiment (ring recovery 88% → 81%).
+
 [017] **Example 4 — throughput.** On one CPU core in interpreted Python with vectorised arithmetic, the
-apparatus processed 142,364 transfers per second (median 6.9 µs per transfer), about 7,000 times the
+apparatus processed 175,884 transfers per second (median 5.4 µs per transfer), about 8,900 times the
 rate at which the Ethereum network produced the monitored transfers.
 
 ## CLAIMS
@@ -273,14 +291,25 @@ We claim:
     unsigned estimate. Computing the balance on logarithmic amounts keeps large transfers that collide in the
     arrays from distorting the balance of small pairs.
 
-11. The system of claim 1, wherein the first and second arrays are held in on-chip memory of a field-programmable
+11. The system of claim 10, wherein the counters of the second and third pairs of arrays have a smaller size in
+    bits than the counters of the first and second arrays, and the second and third pairs have a correspondingly
+    greater width, whereby the collision noise of the arrays used for ranking is reduced without increasing the
+    memory.
+
+12. The system of claim 3, wherein the memory further holds a further pair of unsigned and signed arrays keyed
+    by the same pair key with hash functions independent of those of the first and second arrays, and the processor
+    outputs a directed cycle only if, for every hop of the cycle, the directed-flow estimate read from the further
+    pair, limited by flow conservation, also exceeds a threshold calibrated on randomly generated unobserved keys
+    queried in the further pair.
+
+13. The system of claim 1, wherein the first and second arrays are held in on-chip memory of a field-programmable
     gate array or programmable network switch, and steps (a) to (d) run in its data path.
 
-12. A computer-implemented method for real-time detection of reciprocal, pass-through and circular value flows,
-    comprising the steps performed by the processor of any of claims 1 to 10.
+14. A computer-implemented method for real-time detection of reciprocal, pass-through and circular value flows,
+    comprising the steps performed by the processor of any of claims 1 to 12.
 
-13. A non-transitory computer-readable medium storing instructions which, when executed by a processor,
-    cause the processor to perform the method of claim 12.
+15. A non-transitory computer-readable medium storing instructions which, when executed by a processor,
+    cause the processor to perform the method of claim 14.
 
 ## ABSTRACT
 
@@ -293,6 +322,6 @@ Count-Sketch array tracks net volume, with the transfer direction as the sign. T
 the graph, by reading directed flows back from the sketches. Each flow is clipped by flow conservation and
 thresholded against noise calibrated on unobserved keys. Every score carries a self-computed error bound
 and an empirical p-value. Memory is independent of the number of accounts, and each transfer costs
-constant time. On real Ethereum data, the reference implementation processes 142,364 transfers per second in 32.4 MiB.
+constant time. On real Ethereum data, the reference implementation processes 175,884 transfers per second in 32.4 MiB.
 
 **Fig. 1 to accompany the abstract.**

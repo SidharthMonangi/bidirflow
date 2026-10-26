@@ -12,7 +12,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from bidirflow import BidirFlowDetector  # noqa: E402
 from bidirflow.assistant import Assistant  # noqa: E402
 from bidirflow.hashing import addr_to_id  # noqa: E402
-from bidirflow.history import RecordedHistory  # noqa: E402
+from bidirflow.ethereum import rows_to_batch  # noqa: E402
+from bidirflow.history import PlantedHistory, RecordedHistory  # noqa: E402
+from bidirflow.inject import LivePlanter  # noqa: E402
 from bidirflow.query import QueryEngine  # noqa: E402
 
 
@@ -114,6 +116,38 @@ class TestQuery(unittest.TestCase):
         self.assertIn(tuple(sorted((WASH_A, WASH_B))), {tuple(sorted(p)) for p in firsts})
 
 
+class TestLivePlanter(unittest.TestCase):
+    def test_planted_wash_pair_is_high_in_live_mode(self):
+        rng = np.random.default_rng(1)
+        planter = LivePlanter(n_wash=1, n_rings=1, seed=3)
+        (u, v), asset = planter.wash[0]
+        det = BidirFlowDetector(width=1 << 14, node_width=1 << 14, capacity=512)
+        for blk in range(40):                       # 40 "live" blocks of one-way background traffic
+            rows = [(blk, i, f"0x{blk:032x}{i:032x}", a, A(int(rng.integers(1000, 6000))),
+                     A(int(rng.integers(1000, 6000))), float(rng.lognormal(5, 1.5)))
+                    for i in range(200) for a in (int(rng.integers(0, 3)),)]
+            b = rows_to_batch(planter.plant(rows, blk, blk), t_origin=0)
+            det.process(b)
+
+        class Chain:                                 # stands in for the public node
+            source = "test chain"
+
+            def window(self):
+                return 0, 39
+
+            def transfers_of(self, address):
+                return [], (0, 39)
+
+            def transfers_in_tx(self, h):
+                return None
+
+        engine = QueryEngine(det, threading.Lock(), PlantedHistory(Chain(), planter), planted=planter.labels)
+        a = engine.ask(u)
+        self.assertEqual(a["verdict"], "high", a["reasons"])
+        self.assertTrue(any("Planted demo case" in r for r in a["reasons"]))
+        self.assertGreaterEqual(len([r for r in planter.ledger if u in (r[4], r[5])]), 80)
+
+
 class FakeBlock(types.SimpleNamespace):
     pass
 
@@ -152,6 +186,14 @@ class TestAssistantLoop(unittest.TestCase):
         asst.engine, asst.client, asst.error = None, None, "ModuleNotFoundError"
         self.assertFalse(asst.available)
         self.assertIn("not configured", asst.ask("x")["error"])
+
+    def test_off_without_credentials(self):
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            asst = Assistant(None)
+        self.assertFalse(asst.available)
+        self.assertIn("ANTHROPIC_API_KEY", asst.error)
 
 
 if __name__ == "__main__":

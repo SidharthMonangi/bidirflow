@@ -47,15 +47,15 @@ def _chunks(n, size=8192):
         yield slice(i, i + size)
 
 
-def mvs_pair_scores(batch, pidx, w, width, depth=5, seed=7):
-    s = MatchedVolumeSketch(width, depth, seed=seed)
+def mvs_pair_scores(batch, pidx, w, width, depth=5, seed=7, debias=False, dtype=np.float64):
+    s = MatchedVolumeSketch(width, depth, seed=seed, debias=debias, dtype=dtype)
     for sl in _chunks(w.size):
         s.update(pidx["event_keys"][sl], pidx["signs"][sl], w[sl])
     return s.estimate(pidx["keys"]), s
 
 
-def mvs_node_scores(nidx, w, width, depth=5, seed=1007):
-    s = MatchedVolumeSketch(width, depth, seed=seed)
+def mvs_node_scores(nidx, w, width, depth=5, seed=1007, debias=False, dtype=np.float64):
+    s = MatchedVolumeSketch(width, depth, seed=seed, debias=debias, dtype=dtype)
     n = w.size
     for sl in _chunks(n):
         k = np.concatenate([nidx["k_in"][sl], nidx["k_out"][sl]])
@@ -131,10 +131,13 @@ def exact_wash_pairs(batch, pidx, w, gamma=4.0):
     return wash_score(lv, c["R"], gamma)
 
 
-def mvs_wash_pairs(batch, pidx, w, width, gamma=4.0):
-    """Two sketches (count + log-value) of the given width: memory of 4 tables of d x width."""
-    lv, _ = mvs_pair_scores(batch, pidx, np.log1p(w), width, seed=907)
-    c, _ = mvs_pair_scores(batch, pidx, np.ones_like(w), width, seed=507)
+def mvs_wash_pairs(batch, pidx, w, width, gamma=4.0, debias=False, compact=True):
+    """Two sketches (count + log-value): memory of 4 float64 tables of d x width. compact=True
+    spends that memory on float32 tables of twice the width, as the online detector does."""
+    kw = {"debias": debias, "dtype": np.float32} if compact else {"debias": debias}
+    ww = 2 * width if compact else width
+    lv, _ = mvs_pair_scores(batch, pidx, np.log1p(w), ww, seed=907, **kw)
+    c, _ = mvs_pair_scores(batch, pidx, np.ones_like(w), ww, seed=507, **kw)
     return wash_score(lv, c["R"], gamma)
 
 
@@ -144,7 +147,9 @@ def exact_wash_nodes(nidx, w, gamma=4.0):
     return wash_score({"R": lv["P"], "M": lv["M"]}, c["P"], gamma)
 
 
-def mvs_wash_nodes(nidx, w, width, gamma=4.0):
-    lv, _ = mvs_node_scores(nidx, np.log1p(w), width, seed=1907)
-    c, _ = mvs_node_scores(nidx, np.ones_like(w), width, seed=1507)
+def mvs_wash_nodes(nidx, w, width, gamma=4.0, debias=False, compact=True):
+    kw = {"debias": debias, "dtype": np.float32} if compact else {"debias": debias}
+    ww = 2 * width if compact else width
+    lv, _ = mvs_node_scores(nidx, np.log1p(w), ww, seed=1907, **kw)
+    c, _ = mvs_node_scores(nidx, np.ones_like(w), ww, seed=1507, **kw)
     return wash_score(lv, c["R"], gamma)

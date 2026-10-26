@@ -35,6 +35,14 @@ def main():
         "fidelity": det["fidelity_overlap@100"],
         "bands": r["amount_bands"],
     }
+    # robustness: untouched second window, design ablation, external labelled data
+    h = json.load(open(os.path.join(ROOT, "results", "heldout", "results.json")))
+    out["heldout"] = {"data": {k: h["data"][k] for k in ("events", "volume_usd", "start_block", "end_block")},
+                      "pairs_ap": {k: v["AP"] for k, v in h["detection"]["pairs_eoa"].items()},
+                      "online": h["detection"]["online"]}
+    out["ablation"] = json.load(open(os.path.join(ROOT, "results", "ablation.json")))
+    out["ablation_heldout"] = json.load(open(os.path.join(ROOT, "results", "heldout", "ablation.json")))
+    out["amlworld"] = json.load(open(os.path.join(ROOT, "results", "amlworld", "amlworld.json")))
     # memory growth of exact per-pair state over the recorded 12 h stream
     batch = load_csv(os.path.join(ROOT, "data", "eth_transfers.csv.gz"))
     pidx = pair_index(batch)

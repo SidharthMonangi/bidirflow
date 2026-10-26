@@ -244,7 +244,7 @@ class QueryEngine:
             reasons.insert(0, "This address is a smart contract (for example a DEX pool, router or bot). Two-way flow is "
                               "expected for contracts, so it is not scored as wash trading.")
         if address in self.planted:
-            reasons.append("Replay mode: this account was planted as a known anomaly (ground truth).")
+            reasons.append("Planted demo case: this account was planted as a known anomaly (ground truth).")
         verdict = self._rank(levels) if levels else "low"
         n_tx = len(rows)
         if not rows:
@@ -311,7 +311,7 @@ class QueryEngine:
         if con.get(a) or con.get(b):
             reasons.insert(0, "At least one side is a smart contract; two-way flow is expected and not scored as wash trading.")
         if a in self.planted or b in self.planted:
-            reasons.append("Replay mode: this pair involves a planted anomaly (ground truth).")
+            reasons.append("Planted demo case: this pair involves a planted anomaly (ground truth).")
         verdict = self._rank(levels) if flows else "low"
         if not flows:
             headline = f"No transfers between {short(a)} and {short(b)} in {self._window_text(window)}."

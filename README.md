@@ -21,17 +21,24 @@ however large, score ≈ 0. Every score comes with a self-computed error bound a
 
 | | BidirFlow | exact (unbounded memory) | Count-Min volume | MIDAS-R |
 |---|---|---|---|---|
-| wash-pair AP (contracts excluded, 5 seeds) | **0.857** | 0.980 | 0.009 | 0.000 |
-| online top-60 precision | **0.857** | | | |
-| planted rings recovered | **63%**, and every other reported cycle exists in the data | | | |
-| throughput | **142k transfers/s** (≈7,000× real time) | | | |
+| wash-pair AP (contracts excluded, 5 seeds) | **0.956** | 0.980 | 0.009 | 0.000 |
+| same, held-out 12 h window one week earlier (no tuning) | **0.892** | 0.929 | 0.010 | 0.000 |
+| online top-60 precision (original / held-out) | **0.930 / 0.907** | | | |
+| planted rings recovered (original / held-out) | **87% / 88%** | | | |
+| throughput | **176k transfers/s** (≈8,900× real time) | | | |
 | memory | **32.4 MiB, constant** | ≥18.7 MiB at 12 h, +23 B per transfer | | |
+
+On the held-out window the cycle search also reported 3 cycles per run that do not exist; confirming every hop in
+a second, independently hashed sketch (`cycles(confirm="log")`, used by the dashboard) removes them at 81% ring
+recovery. [results/ablation.json](results/ablation.json) shows what each design choice is worth at equal memory, and
+[results/amlworld/amlworld.json](results/amlworld/amlworld.json) a negative result on IBM's AMLworld bank data
+(one-shot laundering, out of scope: even the exact score is near chance there).
 
 ## Quick start
 
 ```bash
 pip install -r requirements.txt          # numpy, matplotlib only
-python -m unittest discover tests        # 16 tests
+python -m unittest discover tests        # 19 tests
 python dashboard/server.py               # LIVE dashboard on Ethereum mainnet → http://localhost:8765
 ```
 
@@ -96,11 +103,17 @@ python docs/slides/build_deck.py
 
 ### Demo with planted ground truth
 
+Real wash trading is rare in any one day of mainnet, so a demo needs a known positive case. Two ways:
+
 ```bash
-python dashboard/server.py --replay data/eth_transfers.csv.gz --inject --speed 60 --port 8766
+python dashboard/server.py --inject --port 8768                                          # live + 3 wash pairs, 2 rings
+python dashboard/server.py --replay data/eth_transfers.csv.gz --inject --speed 60 --port 8766   # offline replay
 ```
 
-This replays the recorded real stream with labelled wash pairs and rings planted in it, and marks them `planted` in the UI.
+`--inject` on the live stream plants 3 wash pairs and 2 four-account rings into the real blocks as they arrive
+(random addresses, amounts copied from real transfers of the same token) and prints their addresses at start-up;
+asking about one gives a HIGH answer with the planted transfers as evidence. The replay mode plants 40 pairs and
+20 rings into the recorded 12 h and works without internet. Planted items are tagged `planted` everywhere.
 
 ## Layout
 
@@ -116,11 +129,12 @@ bidirflow/
   baselines.py   exact oracle, Count-Min total volume, dual Count-Min min(f,b), MIDAS-R
   inject.py      labelled wash pairs / rings with amounts drawn from the real distribution
   metrics.py     AP, ROC-AUC, P@k, R@k
-experiments/     fetch_data.py, run_benchmark.py
+experiments/     fetch_data.py, run_benchmark.py, make_report.py,
+                 ablation.py (design choices), amlworld.py (external labelled data, IBM AMLworld)
 dashboard/       server.py (stdlib HTTP, /api/snapshot, /api/ask), index.html (vanilla JS), ask.py (terminal client)
 docs/            PATENT_DRAFT.md, PAPER.md, REVIEW3_PLAN.md
 docs/figures/    make_figures.py → filing/drawings.pdf + FIG1–4.png (B/W, A4), slides/*.png (colour)
-docs/slides/     Review3_BidirFlow.pptx (20 slides on the VIT template) — rebuild: deck_data.py, then
+docs/slides/     Review3_BidirFlow.pptx (21 slides on the VIT template) — rebuild: deck_data.py, then
                  build_deck.py (needs python-pptx)
 docs/report/     BidirFlow_Project_Report.docx/.pdf (BCSE497J report on the VIT template); rebuild with
                  .\docs\report\build.ps1 (Windows + Word + python-docx); content in REPORT_CONTENT.md

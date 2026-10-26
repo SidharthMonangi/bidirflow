@@ -15,19 +15,19 @@
     ]
   },
   "throughput": {
-    "events_per_sec": 142363.69263379826,
-    "latency_us_per_event_p50": 6.855163574237544,
-    "latency_us_per_event_p99": 9.926537597622076,
+    "events_per_sec": 175884.31401708958,
+    "latency_us_per_event_p50": 5.393420410282346,
+    "latency_us_per_event_p99": 10.751559570332251,
     "sketch_bytes": 31457280,
-    "candidate_bytes": 2514160,
-    "realtime_headroom_x": 7242.940936100854
+    "candidate_bytes": 2504040,
+    "realtime_headroom_x": 8948.346832287469
   },
   "memory": {
     "distinct_pairs": 409411,
     "distinct_accounts": 270602,
     "exact_lower_bound_mib": 18.741348266601562,
     "exact_growth_bytes_per_event": 23.143694987033605,
-    "bidirflow_mib": 32.39768981933594
+    "bidirflow_mib": 32.388038635253906
   },
   "accuracy": [
     {
@@ -81,69 +81,69 @@
   ],
   "pairs_ap": {
     "BidirFlow wash score (ours)": [
-      0.8574299125109993,
-      0.0436987858791831
+      0.9555584437294413,
+      0.021215901607623565
     ],
     "Exact wash score (unbounded memory)": [
       0.9803392791145678,
       0.007690410422981375
     ],
     "BidirFlow matched volume R (ours)": [
-      0.10348267637445341,
-      0.038736539067721745
+      0.10505490713456092,
+      0.03871920636889208
     ],
     "Exact R (unbounded memory)": [
-      0.22821818274592087,
-      0.03316806860810991
+      0.22845573915617745,
+      0.0330583028361545
     ],
     "Dual Count-Min min(f,b)": [
-      0.21504798374146955,
-      0.03515952391943202
+      0.21509489476472968,
+      0.03513345163783918
     ],
     "Count-Min total volume": [
-      0.00926393460684902,
-      0.010677838695140896
+      0.009276007930787391,
+      0.01067781942594474
     ],
     "MIDAS-R": [
-      0.00010684970670242941,
-      1.6906869907217017e-06
+      0.00011751134683339187,
+      1.91954169535677e-06
     ]
   },
   "nodes_ap": {
     "BidirFlow wash score (ours)": [
-      0.07673453289348224,
-      0.009698201027569022
+      0.08709346257555639,
+      0.0070519949352501774
     ],
     "Exact wash score (unbounded memory)": [
-      0.09220264228834109,
-      0.006814996329518225
+      0.09230620981872031,
+      0.006842136950308209
     ],
     "BidirFlow pass-through P (ours)": [
-      0.011207796089970528,
-      0.0066984908922223555
+      0.01123362955100263,
+      0.006699152436824868
     ],
     "Exact P (unbounded memory)": [
-      0.01146238167424948,
-      0.006686865086966062
+      0.011489628201243236,
+      0.006687461890149048
     ],
     "Total node volume (exact)": [
-      0.008563551448330136,
-      0.004991357449432631
+      0.008581403156667687,
+      0.004991850913031138
     ]
   },
   "online": {
     "reported_top_k": 60.0,
-    "wash_precision_at_k": 0.8566666666666667,
-    "rings_recovered": 0.6333333333333333,
-    "cycles_reported": 20.0,
-    "cycles_not_injected": 1.0,
-    "cycles_not_injected_but_real": 1.0,
-    "throughput_eps": 146559.0788163196
+    "wash_precision_at_k": 0.93,
+    "rings_recovered": 0.8733333333333334,
+    "cycles_reported": 67.4,
+    "cycles_not_injected": 41.2,
+    "cycles_not_injected_but_real": 41.2,
+    "throughput_eps": 128239.00772514706
   },
   "fidelity": {
-    "pairs_wash": 0.578,
+    "pairs_wash": 0.67,
     "pairs_R": 0.892,
-    "nodes_wash": 0.99
+    "nodes_wash": 1.0
   },
   "bands": [
     {
@@ -151,52 +151,575 @@
         0.0,
         0.25
       ],
-      "pair_AP_ours": 0.2409164031370525,
+      "pair_AP_ours": 0.3795148044071982,
       "pair_AP_exact": 0.986060432527813,
-      "node_AP_ours": 0.020475401650089545,
-      "node_AP_exact": 0.08951695014036905
+      "node_AP_ours": 0.04536564248701388,
+      "node_AP_exact": 0.0897006255987501
     },
     {
       "band": [
         0.25,
         0.5
       ],
-      "pair_AP_ours": 0.7005649371871884,
+      "pair_AP_ours": 0.8939864906179401,
       "pair_AP_exact": 0.986060432527813,
-      "node_AP_ours": 0.0665773477640948,
-      "node_AP_exact": 0.08994135684440041
+      "node_AP_ours": 0.08427233338240876,
+      "node_AP_exact": 0.09012462161802909
     },
     {
       "band": [
         0.5,
         0.75
       ],
-      "pair_AP_ours": 0.7880587272943635,
+      "pair_AP_ours": 0.9539807167437381,
       "pair_AP_exact": 0.986060432527813,
-      "node_AP_ours": 0.07538056984143168,
-      "node_AP_exact": 0.09002987642075702
+      "node_AP_ours": 0.08762485035314749,
+      "node_AP_exact": 0.09021355873445046
     },
     {
       "band": [
         0.75,
         0.95
       ],
-      "pair_AP_ours": 0.8226626251606552,
+      "pair_AP_ours": 0.9673147030139685,
       "pair_AP_exact": 0.9865506286062442,
-      "node_AP_ours": 0.07941619130253634,
-      "node_AP_exact": 0.09012251165080999
+      "node_AP_ours": 0.0890430317547592,
+      "node_AP_exact": 0.09030638278080245
     },
     {
       "band": [
         0.95,
         1.0
       ],
-      "pair_AP_ours": 0.8587523939027512,
+      "pair_AP_ours": 0.9786668122117177,
       "pair_AP_exact": 0.9865506286062442,
-      "node_AP_ours": 0.08264801322252827,
-      "node_AP_exact": 0.09012415171297264
+      "node_AP_ours": 0.0900625884856449,
+      "node_AP_exact": 0.09030839508598004
     }
   ],
+  "heldout": {
+    "data": {
+      "events": 849115,
+      "volume_usd": 59160643441.27226,
+      "start_block": 26188596,
+      "end_block": 26192195
+    },
+    "pairs_ap": {
+      "BidirFlow wash score (ours)": [
+        0.8915271332125345,
+        0.010734658163109933
+      ],
+      "Exact wash score (unbounded memory)": [
+        0.928560973132263,
+        0.008029941177586871
+      ],
+      "BidirFlow matched volume R (ours)": [
+        0.1020300991608137,
+        0.03937050669782149
+      ],
+      "Exact R (unbounded memory)": [
+        0.23256958178604387,
+        0.03282667389135314
+      ],
+      "Dual Count-Min min(f,b)": [
+        0.2217223076955861,
+        0.03485003473411715
+      ],
+      "Count-Min total volume": [
+        0.01004757497033745,
+        0.01225588377494806
+      ],
+      "MIDAS-R": [
+        0.0001136479103055117,
+        2.3558995852699374e-06
+      ]
+    },
+    "online": {
+      "reported_top_k": 60.0,
+      "wash_precision_at_k": 0.9066666666666666,
+      "rings_recovered": 0.8800000000000001,
+      "cycles_reported": 59.4,
+      "cycles_not_injected": 33.0,
+      "cycles_not_injected_but_real": 30.0,
+      "throughput_eps": 133426.86798291642
+    }
+  },
+  "ablation": {
+    "v1 (float64 at width w)": {
+      "pair_AP": [
+        0.8618973297690473,
+        0.042497596205467156
+      ],
+      "P@60": [
+        0.8666666666666666,
+        0.036514837167011066
+      ],
+      "rings": [
+        0.6333333333333333,
+        0.09428090415820635
+      ],
+      "false_cycles": [
+        0.0,
+        0.0
+      ],
+      "other_cycles": [
+        1.0,
+        0.0
+      ],
+      "throughput_eps": [
+        143699.82336774594,
+        2540.02204979999
+      ],
+      "cycle_search_s": [
+        2.080354199998692,
+        0.17006396771417664
+      ]
+    },
+    "v1 + Count-Mean-Min": {
+      "pair_AP": [
+        0.8524172530161405,
+        0.033734868759915104
+      ],
+      "P@60": [
+        0.8166666666666668,
+        0.03651483716701106
+      ],
+      "rings": [
+        0.006666666666666666,
+        0.013333333333333332
+      ],
+      "false_cycles": [
+        0.0,
+        0.0
+      ],
+      "other_cycles": [
+        0.0,
+        0.0
+      ],
+      "throughput_eps": [
+        130146.84921422869,
+        3891.285275373485
+      ],
+      "cycle_search_s": [
+        2.3203036600003544,
+        0.308050807750554
+      ]
+    },
+    "v1 + looser hops (q=0.998)": {
+      "pair_AP": [
+        0.8618973297690473,
+        0.042497596205467156
+      ],
+      "P@60": [
+        0.8666666666666666,
+        0.036514837167011066
+      ],
+      "rings": [
+        0.7933333333333333,
+        0.05333333333333336
+      ],
+      "false_cycles": [
+        28.8,
+        1.7204650534085253
+      ],
+      "other_cycles": [
+        53.2,
+        2.925747767665559
+      ],
+      "throughput_eps": [
+        149128.0249696592,
+        6340.200650577172
+      ],
+      "cycle_search_s": [
+        3.0442418599996017,
+        0.3712597754641193
+      ]
+    },
+    "v1 + looser hops + 2-sketch check": {
+      "pair_AP": [
+        0.8618973297690473,
+        0.042497596205467156
+      ],
+      "P@60": [
+        0.8666666666666666,
+        0.036514837167011066
+      ],
+      "rings": [
+        0.7666666666666668,
+        0.05577733510227173
+      ],
+      "false_cycles": [
+        0.0,
+        0.0
+      ],
+      "other_cycles": [
+        13.6,
+        1.3564659966250536
+      ],
+      "throughput_eps": [
+        147998.73767972057,
+        2702.9836906001933
+      ],
+      "cycle_search_s": [
+        3.133639519999997,
+        0.12923434016939375
+      ]
+    },
+    "compact (final)": {
+      "pair_AP": [
+        0.9558789049741188,
+        0.02101814984207817
+      ],
+      "P@60": [
+        0.93,
+        0.02449489742783178
+      ],
+      "rings": [
+        0.8733333333333334,
+        0.03265986323710903
+      ],
+      "false_cycles": [
+        0.0,
+        0.0
+      ],
+      "other_cycles": [
+        41.2,
+        0.9797958971132712
+      ],
+      "throughput_eps": [
+        151926.51146527342,
+        4409.93974068158
+      ],
+      "cycle_search_s": [
+        1.8116312799997103,
+        0.2846949533705714
+      ]
+    },
+    "compact + 2-sketch check": {
+      "pair_AP": [
+        0.9558789049741188,
+        0.02101814984207817
+      ],
+      "P@60": [
+        0.93,
+        0.02449489742783178
+      ],
+      "rings": [
+        0.8200000000000001,
+        0.04521553322083511
+      ],
+      "false_cycles": [
+        0.0,
+        0.0
+      ],
+      "other_cycles": [
+        29.2,
+        0.9797958971132713
+      ],
+      "throughput_eps": [
+        153815.08425503364,
+        5139.422459098457
+      ],
+      "cycle_search_s": [
+        1.7695399600015662,
+        0.20811154815630464
+      ]
+    }
+  },
+  "ablation_heldout": {
+    "v1 (float64 at width w)": {
+      "pair_AP": [
+        0.8396265098406085,
+        0.012986900272759191
+      ],
+      "P@60": [
+        0.8699999999999999,
+        0.02449489742783177
+      ],
+      "rings": [
+        0.5933333333333333,
+        0.10198039027185571
+      ],
+      "false_cycles": [
+        0.0,
+        0.0
+      ],
+      "other_cycles": [
+        3.0,
+        0.0
+      ],
+      "throughput_eps": [
+        159496.28493290045,
+        13828.406130362635
+      ],
+      "cycle_search_s": [
+        1.3673867999998037,
+        0.14463539507247036
+      ]
+    },
+    "v1 + Count-Mean-Min": {
+      "pair_AP": [
+        0.8135488988830982,
+        0.013291726851745332
+      ],
+      "P@60": [
+        0.8400000000000001,
+        0.013333333333333324
+      ],
+      "rings": [
+        0.0,
+        0.0
+      ],
+      "false_cycles": [
+        0.0,
+        0.0
+      ],
+      "other_cycles": [
+        0.0,
+        0.0
+      ],
+      "throughput_eps": [
+        136228.30824312946,
+        3634.0177719900903
+      ],
+      "cycle_search_s": [
+        2.285689099999581,
+        0.3367709189339778
+      ]
+    },
+    "v1 + looser hops (q=0.998)": {
+      "pair_AP": [
+        0.8396265098406085,
+        0.012986900272759191
+      ],
+      "P@60": [
+        0.8699999999999999,
+        0.02449489742783177
+      ],
+      "rings": [
+        0.7733333333333334,
+        0.0489897948556636
+      ],
+      "false_cycles": [
+        20.4,
+        2.244994432064365
+      ],
+      "other_cycles": [
+        37.4,
+        2.244994432064365
+      ],
+      "throughput_eps": [
+        154146.9820688224,
+        2060.568471425506
+      ],
+      "cycle_search_s": [
+        1.1507313799993426,
+        0.059109522099085245
+      ]
+    },
+    "v1 + looser hops + 2-sketch check": {
+      "pair_AP": [
+        0.8396265098406085,
+        0.012986900272759191
+      ],
+      "P@60": [
+        0.8699999999999999,
+        0.02449489742783177
+      ],
+      "rings": [
+        0.7266666666666667,
+        0.07118052168020877
+      ],
+      "false_cycles": [
+        0.0,
+        0.0
+      ],
+      "other_cycles": [
+        17.0,
+        0.0
+      ],
+      "throughput_eps": [
+        150099.09304754873,
+        5560.136823107355
+      ],
+      "cycle_search_s": [
+        1.484877599999163,
+        0.12356646707471666
+      ]
+    },
+    "compact (final)": {
+      "pair_AP": [
+        0.8915271332125345,
+        0.010734658163109933
+      ],
+      "P@60": [
+        0.9066666666666666,
+        0.013333333333333324
+      ],
+      "rings": [
+        0.8800000000000001,
+        0.01632993161855452
+      ],
+      "false_cycles": [
+        3.0,
+        0.0
+      ],
+      "other_cycles": [
+        33.0,
+        0.0
+      ],
+      "throughput_eps": [
+        151661.52128097386,
+        6276.324349825318
+      ],
+      "cycle_search_s": [
+        1.7650792399996136,
+        0.17169106597279957
+      ]
+    },
+    "compact + 2-sketch check": {
+      "pair_AP": [
+        0.8915271332125345,
+        0.010734658163109933
+      ],
+      "P@60": [
+        0.9066666666666666,
+        0.013333333333333324
+      ],
+      "rings": [
+        0.8133333333333332,
+        0.04521553322083515
+      ],
+      "false_cycles": [
+        0.0,
+        0.0
+      ],
+      "other_cycles": [
+        27.0,
+        0.0
+      ],
+      "throughput_eps": [
+        153040.63387535771,
+        5962.438507829533
+      ],
+      "cycle_search_s": [
+        2.079632339999807,
+        0.17721001464925767
+      ]
+    }
+  },
+  "amlworld": {
+    "data": {
+      "transfers": 5078345,
+      "accounts": 515088,
+      "attempts": 370,
+      "mules": {
+        "FAN-OUT": 0,
+        "CYCLE": 271,
+        "GATHER-SCATTER": 53,
+        "STACK": 229,
+        "RANDOM": 150,
+        "BIPARTITE": 0,
+        "FAN-IN": 0,
+        "SCATTER-GATHER": 309
+      }
+    },
+    "mule_AP": {
+      "BidirFlow pass-through wash score (ours)": {
+        "AP": 0.0028225972947089587,
+        "AUC": 0.5824117734219808,
+        "P@k": 0.005257623554153523,
+        "R@k": 0.005257623554153523,
+        "k": 951
+      },
+      "BidirFlow pass-through P in USD (ours)": {
+        "AP": 0.0044213545405217235,
+        "AUC": 0.5825773547801978,
+        "P@k": 0.03259726603575184,
+        "R@k": 0.03259726603575184,
+        "k": 951
+      },
+      "Exact wash score (unbounded memory)": {
+        "AP": 0.005190179294789207,
+        "AUC": 0.7918054385351915,
+        "P@k": 0.007360672975814932,
+        "R@k": 0.007360672975814932,
+        "k": 951
+      },
+      "Exact P in USD (unbounded memory)": {
+        "AP": 0.008841823770631859,
+        "AUC": 0.846105114483791,
+        "P@k": 0.03785488958990536,
+        "R@k": 0.03785488958990536,
+        "k": 951
+      },
+      "Total account volume (exact)": {
+        "AP": 0.004266738440455504,
+        "AUC": 0.7090110243379367,
+        "P@k": 0.0031545741324921135,
+        "R@k": 0.0031545741324921135,
+        "k": 951
+      }
+    },
+    "by_pattern": {
+      "CYCLE": {
+        "BidirFlow pass-through wash score (ours)": 0.0007968935706011539,
+        "BidirFlow pass-through P in USD (ours)": 0.001762224338154227,
+        "Exact wash score (unbounded memory)": 0.0016008412988486828,
+        "Exact P in USD (unbounded memory)": 0.0029364009438266818,
+        "Total account volume (exact)": 0.0012657769745408017
+      },
+      "GATHER-SCATTER": {
+        "BidirFlow pass-through wash score (ours)": 0.00027761929765480326,
+        "BidirFlow pass-through P in USD (ours)": 0.0005905025966527028,
+        "Exact wash score (unbounded memory)": 0.0005089225181148221,
+        "Exact P in USD (unbounded memory)": 0.0014069346428473674,
+        "Total account volume (exact)": 0.0006612438211986755
+      },
+      "RANDOM": {
+        "BidirFlow pass-through wash score (ours)": 0.00047622906061824474,
+        "BidirFlow pass-through P in USD (ours)": 0.0014434349739539055,
+        "Exact wash score (unbounded memory)": 0.0007749101172768477,
+        "Exact P in USD (unbounded memory)": 0.002208976955286495,
+        "Total account volume (exact)": 0.0007298301003650134
+      },
+      "SCATTER-GATHER": {
+        "BidirFlow pass-through wash score (ours)": 0.0010212123859109623,
+        "BidirFlow pass-through P in USD (ours)": 0.0013328350158653929,
+        "Exact wash score (unbounded memory)": 0.001798979703500504,
+        "Exact P in USD (unbounded memory)": 0.003051666200926696,
+        "Total account volume (exact)": 0.0013605760042439828
+      },
+      "STACK": {
+        "BidirFlow pass-through wash score (ours)": 0.0006899274383334513,
+        "BidirFlow pass-through P in USD (ours)": 0.000960205738990011,
+        "Exact wash score (unbounded memory)": 0.0012488359156218201,
+        "Exact P in USD (unbounded memory)": 0.001992288972806479,
+        "Total account volume (exact)": 0.0010629600888836903
+      }
+    },
+    "online": {
+      "throughput_eps": 175829.1842090641,
+      "memory_mib": 32.002410888671875,
+      "mule_precision@1000": 0.005,
+      "laundering_precision@1000": 0.016
+    },
+    "cycles": {
+      "labelled_cycles": 54,
+      "labelled_3_to_5": 19,
+      "count": {
+        "recovered": 0,
+        "reported": 0,
+        "reported_laundering": 0
+      },
+      "usd": {
+        "recovered": 0,
+        "reported": 0,
+        "reported_laundering": 0
+      }
+    },
+    "runtime_s": 144.79335808753967
+  },
   "memory_growth": [
     {
       "hours": 1.0,

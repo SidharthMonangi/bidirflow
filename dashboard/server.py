@@ -26,8 +26,8 @@ from bidirflow import BidirFlowDetector  # noqa: E402
 from bidirflow.ethereum import (RPC, SYMBOLS, ContractCache, fetch_range, live_blocks, load_csv,  # noqa: E402
                                 rows_to_batch, to_usd, usd_prices)
 from bidirflow.assistant import Assistant  # noqa: E402
-from bidirflow.history import ChainHistory, RecordedHistory  # noqa: E402
-from bidirflow.inject import inject  # noqa: E402
+from bidirflow.history import ChainHistory, PlantedHistory, RecordedHistory  # noqa: E402
+from bidirflow.inject import LivePlanter, inject  # noqa: E402
 from bidirflow.query import QueryEngine  # noqa: E402
 
 MAX_BODY = 4096
@@ -49,14 +49,15 @@ class State:
         self.replay_pos = 0        # rows of the replay batch processed so far
 
 
-def ingest_live(st, rpc, warm_blocks):
+def ingest_live(st, rpc, warm_blocks, planter=None):
+    plant = planter.plant if planter else (lambda rows, b0, b1: rows)
     head = rpc.block_number() - 1
     if warm_blocks:
         print(f"warming up with the last {warm_blocks} blocks ...", flush=True)
         st.prices = usd_prices(rpc)
         start = head - warm_blocks + 1
         for b in range(start, head + 1, 20):
-            rows = to_usd(fetch_range(rpc, b, min(b + 19, head), step=20), st.prices)
+            rows = plant(to_usd(fetch_range(rpc, b, min(b + 19, head), step=20), st.prices), b, min(b + 19, head))
             batch = rows_to_batch(rows, t_origin=start)
             if batch is not None:
                 with st.lock:
@@ -64,6 +65,7 @@ def ingest_live(st, rpc, warm_blocks):
                     st.head_block = min(b + 19, head)
     for (b0, b1), rows, prices in live_blocks(rpc, start_block=head + 1):
         st.prices = prices
+        rows = plant(rows, b0, b1)
         batch = rows_to_batch(rows, t_origin=head - warm_blocks + 1)
         ms = 0.0
         if batch is not None:
@@ -122,7 +124,9 @@ def snapshot_loop(st, contracts, every=3.0, cycle_every=15.0):
                 nodes_eoa, _ = st.det.top_nodes(k=60, exclude=known)
                 stats = st.det.stats()
                 if time.time() - last_cycles > cycle_every:
-                    cycles = st.det.cycles(top_nodes=2000, max_cycles=25, exclude=known)
+                    # every hop confirmed in the independently hashed log sketch: no false cycles on the
+                    # held-out window, at the cost of a few missed rings (results/heldout/ablation.json)
+                    cycles = st.det.cycles(top_nodes=2000, max_cycles=25, exclude=known, confirm="log")
                     st.cycles = [dict(c) for c in cycles]
                     last_cycles = time.time()
                 hist = list(st.history)
@@ -225,7 +229,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--replay", help="replay a recorded CSV instead of live mainnet")
-    ap.add_argument("--inject", action="store_true", help="(replay) plant labelled wash pairs and rings")
+    ap.add_argument("--inject", action="store_true",
+                    help="plant labelled wash pairs and rings (replay: 40 + 20 in the recording; "
+                         "live: 3 + 2 into the real stream, so a demo always has a known HIGH case)")
     ap.add_argument("--speed", type=float, default=30.0, help="(replay) x real time")
     ap.add_argument("--warm-blocks", type=int, default=300, help="(live) blocks to backfill at start")
     ap.add_argument("--half-life", type=float, default=3600.0, help="seconds; 0 = no decay")
@@ -244,6 +250,17 @@ def main():
         history = RecordedHistory(replay_batch, lambda: st.replay_pos)
     else:
         history = ChainHistory(rpc, lookback_blocks=a.lookback, price_fn=lambda: st.prices)
+    planter = None
+    if a.inject and not a.replay:
+        planter = LivePlanter()
+        st.planted |= planter.labels
+        history = PlantedHistory(history, planter)
+        st.mode += " + planted demo cases"
+        print("planted demo accounts (ask about any of these):", flush=True)
+        for (u, v), asset in planter.wash:
+            print(f"  wash pair  {u} <-> {v}  ({SYMBOLS[asset]})", flush=True)
+        for members, asset in planter.rings:
+            print(f"  ring       {' -> '.join(members)}  ({SYMBOLS[asset]})", flush=True)
 
     def status():
         with st.lock:
@@ -259,7 +276,7 @@ def main():
             if a.replay:
                 ingest_replay(st, replay_batch, a.speed)
             else:
-                ingest_live(st, rpc, a.warm_blocks)
+                ingest_live(st, rpc, a.warm_blocks, planter)
         except Exception as e:
             st.error = f"ingest stopped: {type(e).__name__}: {e}"
             raise

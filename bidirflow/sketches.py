@@ -40,8 +40,9 @@ class _DecayClock:
     """Exponential decay by forward scaling: inserts are multiplied by e^(lam*(t-t0)),
     reads divide by e^(lam*(t_now-t0)). Linear sketches commute with this scaling."""
 
-    def __init__(self, half_life):
+    def __init__(self, half_life, max_exponent=300.0):
         self.lam = 0.0 if not half_life else math.log(2.0) / float(half_life)
+        self.max_exponent = max_exponent     # rebase before e^x overflows the table dtype
         self.t0 = None
         self.t_now = None
 
@@ -60,7 +61,7 @@ class _DecayClock:
         return math.exp(-self.lam * (self.t_now - self.t0))
 
     def needs_rebase(self):
-        return self.lam > 0.0 and self.t0 is not None and self.lam * (self.t_now - self.t0) > 300.0
+        return self.lam > 0.0 and self.t0 is not None and self.lam * (self.t_now - self.t0) > self.max_exponent
 
     def rebase(self):
         factor = self.read_scale()
@@ -69,26 +70,37 @@ class _DecayClock:
 
 
 class CountMinSketch:
-    def __init__(self, width, depth, seed=1):
+    def __init__(self, width, depth, seed=1, dtype=np.float64):
         if width & (width - 1):
             raise ValueError("width must be a power of two")
         self.width, self.depth = width, depth
         self.mask = np.uint64(width - 1)
         self.seeds = _row_seeds(seed, depth)
-        self.table = np.zeros((depth, width), dtype=np.float64)
+        self.table = np.zeros((depth, width), dtype=dtype)
 
     def _idx(self, keys, r):
         return (row_hash(keys, self.seeds[r]) & self.mask).astype(np.intp)
 
     def add(self, keys, values):
         for r in range(self.depth):
-            np.add.at(self.table[r], self._idx(keys, r), values)
+            np.add.at(self.table[r], self._idx(keys, r), values.astype(self.table.dtype, copy=False))
 
-    def query(self, keys):
+    def query(self, keys, debias=False):
+        """Count-Min estimate (min over rows, never below the true value). With debias=True,
+        Count-Mean-Min (Deng & Rafiei 2007): each row's counter minus that row's average
+        collision mass, (row total - counter) / (width - 1); median over rows, capped by the
+        plain Count-Min estimate. Nearly unbiased for the many small keys, where plain
+        Count-Min adds roughly one bucket's worth of other keys to every estimate."""
         keys = np.asarray(keys, dtype=np.uint64)
         est = np.full(keys.shape, np.inf)
+        rows = np.empty((self.depth,) + keys.shape) if debias else None
         for r in range(self.depth):
-            np.minimum(est, self.table[r][self._idx(keys, r)], out=est)
+            v = self.table[r][self._idx(keys, r)]
+            np.minimum(est, v, out=est)
+            if debias:
+                rows[r] = v - (self.table[r].sum() - v) / (self.width - 1)
+        if debias:
+            est = np.minimum(est, np.maximum(np.median(rows, axis=0), 0.0))
         return est
 
     @property
@@ -97,7 +109,7 @@ class CountMinSketch:
 
 
 class CountSketch:
-    def __init__(self, width, depth, seed=2):
+    def __init__(self, width, depth, seed=2, dtype=np.float64):
         if width & (width - 1):
             raise ValueError("width must be a power of two")
         if depth % 2 == 0:
@@ -105,7 +117,7 @@ class CountSketch:
         self.width, self.depth = width, depth
         self.mask = np.uint64(width - 1)
         self.seeds = _row_seeds(seed, depth)
-        self.table = np.zeros((depth, width), dtype=np.float64)
+        self.table = np.zeros((depth, width), dtype=dtype)
 
     def _idx_sign(self, keys, r):
         h = row_hash(keys, self.seeds[r])
@@ -114,7 +126,7 @@ class CountSketch:
     def add(self, keys, values):
         for r in range(self.depth):
             idx, sgn = self._idx_sign(keys, r)
-            np.add.at(self.table[r], idx, sgn * values)
+            np.add.at(self.table[r], idx, (sgn * values).astype(self.table.dtype, copy=False))
 
     def query(self, keys):
         keys = np.asarray(keys, dtype=np.uint64)
@@ -126,7 +138,7 @@ class CountSketch:
 
     def f2(self):
         """AMS estimate of the squared L2 norm of the sketched vector."""
-        return float(np.median((self.table ** 2).sum(axis=1)))
+        return float(np.median((self.table.astype(np.float64) ** 2).sum(axis=1)))
 
     @property
     def nbytes(self):
@@ -140,10 +152,14 @@ def _binom_tail(n, p, k):
 class MatchedVolumeSketch:
     """CM(total) + CS(net) over the same keys; see module docstring."""
 
-    def __init__(self, width=1 << 16, depth=5, seed=7, half_life=None):
-        self.cm = CountMinSketch(width, depth, seed=seed)
-        self.cs = CountSketch(width, depth, seed=seed + 101)
-        self.clock = _DecayClock(half_life)
+    def __init__(self, width=1 << 16, depth=5, seed=7, half_life=None, debias=False, dtype=np.float64):
+        """dtype=np.float32 halves the memory per counter. It suits the count and log-amount
+        sketches, whose counters stay small; dollar volumes keep float64."""
+        self.debias = debias
+        self.cm = CountMinSketch(width, depth, seed=seed, dtype=dtype)
+        self.cs = CountSketch(width, depth, seed=seed + 101, dtype=dtype)
+        # float32 overflows at e^88: rebase the decay clock long before that
+        self.clock = _DecayClock(half_life, max_exponent=300.0 if np.dtype(dtype).itemsize >= 8 else 30.0)
         self.width, self.depth = width, depth
         self.l1 = 0.0          # decayed sum of |value| (in clock units)
         self.events = 0
@@ -168,8 +184,10 @@ class MatchedVolumeSketch:
     def estimate(self, keys):
         """Returns dict of numpy arrays: total M, net I, matched R, fwd, bwd (all decayed)."""
         s = self.clock.read_scale()
-        m = self.cm.query(keys) * s
+        m = self.cm.query(keys, debias=self.debias) * s
         i = self.cs.query(keys) * s
+        if self.debias:
+            m = np.maximum(m, np.abs(i))     # total volume is at least the net flow
         r = np.maximum(0.0, m - np.abs(i))
         return {"M": m, "I": i, "R": r,
                 "fwd": np.clip((m + i) / 2.0, 0.0, None), "bwd": np.clip((m - i) / 2.0, 0.0, None)}
