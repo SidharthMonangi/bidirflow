@@ -48,6 +48,13 @@ def main():
                  "online": w3["detection"]["online"]}
     out["ablation_w3"] = json.load(open(os.path.join(ROOT, "results", "w3", "ablation.json")))
     out["etherdelta"] = json.load(open(os.path.join(ROOT, "results", "etherdelta", "etherdelta.json")))
+    out["idex"] = json.load(open(os.path.join(ROOT, "results", "idex", "idex.json")))
+    pg = json.load(open(os.path.join(ROOT, "results", "polygon", "results.json")))
+    out["polygon"] = {"pairs_ap": {k: v["AP"] for k, v in pg["detection"]["pairs_eoa"].items()},
+                      "online": pg["detection"]["online"]}
+    out["fpga"] = json.load(open(os.path.join(ROOT, "results", "hw", "fpga.json")))
+    lr = os.path.join(ROOT, "results", "long_run", "long_run.json")
+    out["long_run"] = json.load(open(lr)) if os.path.exists(lr) else None
     # memory growth of exact per-pair state over the recorded 12 h stream
     batch = load_csv(os.path.join(ROOT, "data", "eth_transfers.csv.gz"))
     pidx = pair_index(batch)

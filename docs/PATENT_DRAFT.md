@@ -194,7 +194,15 @@ guarantees. On real data the observed error is orders of magnitude below this bo
 [013] (a) Software on a commodity server attached to a blockchain node (reference embodiment).
 (b) A module inside a bank or UPI payment switch, where the arrays sit in a fixed shared-memory region.
 (c) A hardware embodiment on an FPGA or programmable switch (P4). The update path needs only hashing,
-addition and comparison, and the fixed array size maps directly to on-chip SRAM.
+addition and comparison, and the fixed array size maps directly to on-chip SRAM. In the hardware embodiment
+(Example 6) each row of each array is a block of on-chip RAM; the key is hashed in a pipeline stage, the
+addressed counters of all rows are read in parallel, incremented and written back, one transfer per clock.
+An update that reads a counter which one of the two operations ahead of it has not yet written receives that
+operation's result directly (forwarding), so consecutive updates of the same key are exact. The estimates
+are formed in further pipeline stages: the minimum of the unsigned counters, and the median of the signed
+counters, selected as the element of middle rank after all pairwise comparisons are made at once.
+(e) Self-transfers (sender = receiver), which are not pairs, are counted in a small further array keyed by
+(account, asset); on an exchange's trade stream they are self-trades, the simplest form of wash trade.
 (d) Several apparatuses at different sites. Their arrays can be summed element-wise to give a global
 summary, because both sketches are linear.
 
@@ -207,8 +215,11 @@ was $999 and the median relative error over the 1,000 largest pairs was 0.13%. A
 All estimates fell within the bound of paragraph [012].
 
 [015] **Example 2 — memory.** Exact per-pair tracking needed at least 18.7 MiB after 12 hours and grew by about 23 bytes
-per transfer without limit (≈262 MiB after 7 days at the same rate). The invention used a constant 32.4 MiB for all
-tiers (30.0 MiB of arrays and 2.2 MiB of candidates), and with time decay it runs indefinitely without growth or reset.
+per transfer without limit; streamed over 7.5 days (11.6 million transfers) it reached 185 MiB. The invention used a constant 32.2 MiB for all
+tiers (30.0 MiB of arrays and 2.2 MiB of candidates), and with time decay it runs indefinitely without growth or reset:
+over the same 7.5 days, with a six-hour half-life, its memory stayed between 32.3 and 32.8 MiB, and on average 79% of
+wash pairs planted in each 12-hour period were in its top-30 report at the end of that period, while pairs from the
+period before had left it (2% remained).
 
 [016] **Example 3 — detection.** Sixty wash-trading pairs and thirty 3- to 5-account rings were planted in the real
 stream, with amounts drawn from the real amount distribution (5 independent repetitions). With known smart contracts
@@ -250,6 +261,21 @@ Each trade was given to the invention as one transfer of the token from its sell
 Of 2,705,527 (account pair, token) keys, 75 contained a labelled wash trade. The invention, in 32 MiB, ranked them
 with average precision 0.716 (exact unbounded-memory computation of the same score: 0.724; Count-Min total volume:
 0.066; random ranking: 0.00003), and 18 of the 20 pairs at the top of its streaming report were labelled wash pairs.
+On all 5,344,149 trades of the IDEX exchange, labelled in the same way (199 candidate trader sets; 187,561 wash
+trades between different accounts), it ranked the 639 labelled pairs among 2,921,625 with average precision 0.702
+(exact: 0.709), and all 100 pairs at the top of its streaming report were labelled wash pairs.
+
+[019] **Example 6 — hardware embodiment.** The update and query path of one pair of arrays (depth 5, width 2^12,
+32-bit counters) was written in Verilog. Simulated on 20,996 operations from real transfers, its 976 query
+results matched a bit-exact software model with no mismatch, at one operation per clock and no stalls; with
+the forwarding of either earlier operation removed, 128 or 102 results were wrong. Synthesised and placed for
+a Lattice ECP5-85 FPGA, it ran at 77.6 MHz (timing met at 75 MHz), that is 75 million updates per second, using
+80 of 208 block RAMs, 30 of 156 multipliers and about 6% of the logic. With the same integer arithmetic and hash
+functions at width 2^17, the ranking of Example 3 reached average precision 0.952 (0.963 in floating point).
+
+[020] **Example 7 — second blockchain.** Without any change of setting, 12 hours of the same five tokens on the
+Polygon PoS chain (628,623 transfers, blocks 96,207,083–96,228,682) gave wash-pair average precision 0.952
+(exact: 0.971), online top-60 precision 0.930, and recovery of all planted rings (5 repetitions).
 
 ## CLAIMS
 
@@ -329,11 +355,16 @@ We claim:
 14. The system of claim 1, wherein the first and second arrays are held in on-chip memory of a field-programmable
     gate array or programmable network switch, and steps (a) to (d) run in its data path.
 
-15. A computer-implemented method for real-time detection of reciprocal, pass-through and circular value flows,
+15. The system of claim 14, wherein each row of each array is a separate block of the on-chip memory, the rows
+    are read, incremented and written back in parallel in a pipeline that accepts one transfer record per clock
+    cycle, and a counter value written by either of the two preceding operations to the same location is
+    forwarded to an operation that read the location before that write took effect.
+
+16. A computer-implemented method for real-time detection of reciprocal, pass-through and circular value flows,
     comprising the steps performed by the processor of any of claims 1 to 13.
 
-16. A non-transitory computer-readable medium storing instructions which, when executed by a processor,
-    cause the processor to perform the method of claim 15.
+17. A non-transitory computer-readable medium storing instructions which, when executed by a processor,
+    cause the processor to perform the method of claim 16.
 
 ## ABSTRACT
 

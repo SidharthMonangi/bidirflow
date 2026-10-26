@@ -2,7 +2,9 @@
 
     python experiments/etherdelta.py --dir data/etherdelta --out results/etherdelta
 
-Data: EtherDeltaTrades.csv, EtherDollarPrice.csv, token_decimals.json from Zenodo record 4540223
+    python experiments/etherdelta.py --dex idex          (IDEX trades, same labeller)
+
+Data: EtherDeltaTrades.csv, IDEXTrades.csv, EtherDollarPrice.csv, token_decimals.json from Zenodo record 4540223
 (every EtherDelta trade, Feb 2017 - 2019). Labels are produced by a Python port of the authors'
 published pipeline (github.com/friedhelmvictor/lob-dex-wash-trading-paper), run exactly with the
 paper's settings: token amounts, strongly connected trader sets that recur in at least 100
@@ -51,10 +53,64 @@ def log(*a):
 
 
 # ------------------------------------------------------------------ data
-def load(d):
-    dec = {v["address"].lower(): int(v["decimals"]) for v in json.load(open(os.path.join(d, "token_decimals.json"))).values()}
+def _etherdelta_rows(path, dec):
+    """EtherDelta: get = maker receives tokenGet, give = taker; amounts are the filled amounts."""
+    with open(path, newline="") as fh:
+        r = csv.reader(fh)
+        next(r)
+        for row in r:
+            if len(row) < 9 or any(x == "" for x in row[:9]):
+                yield None
+                continue
+            tx, blk, ts, tget, aget, tgive, agive, maker, taker = row[:9]
+            tget, tgive = tget.lower(), tgive.lower()
+            if (tget == ETH) == (tgive == ETH):        # token-token trades and ETH-ETH are dropped, as in the paper
+                yield None
+                continue
+            bought = float(aget) / 10 ** dec.get(tget, 18)
+            sold = float(agive) / 10 ** dec.get(tgive, 18)
+            if tget == ETH:                            # maker receives ETH, gives the token
+                yield blk, ts, maker, taker, tgive, bought, sold
+            else:
+                yield blk, ts, taker, maker, tget, sold, bought
+
+
+def _idex_rows(path, dec):
+    """IDEX: amountBuy / amountSell are the order's amounts, amount is the filled amount of tokenBuy;
+    the filled amount of tokenSell follows from the order price. Only successful (status 1) and
+    complete rows are kept, as in the authors' pipeline."""
+    with open(path, newline="") as fh:
+        r = csv.reader(fh)
+        next(r)
+        for row in r:
+            if len(row) < 18 or any(x == "" for x in row[:18]) or float(row[1]) != 1.0:
+                yield None
+                continue
+            (tx, status, blk, gas, gp, ts, abuy, asell, exp, nonce, amount, tnonce, fm, ft,
+             tbuy, tsell, maker, taker) = row[:18]
+            tbuy, tsell = tbuy.lower(), tsell.lower()
+            if (tbuy == ETH) == (tsell == ETH):
+                yield None
+                continue
+            buy_order = float(abuy) / 10 ** dec.get(tbuy, 18)
+            sell_order = float(asell) / 10 ** dec.get(tsell, 18)
+            bought = float(amount) / 10 ** dec.get(tbuy, 18)
+            sold = bought * (sell_order / buy_order) if buy_order else float("nan")
+            if tbuy == ETH:                            # maker buys ETH, pays the token
+                yield blk, ts, maker, taker, tsell, bought, sold
+            else:
+                yield blk, ts, taker, maker, tbuy, sold, bought
+
+
+DEX = {"etherdelta": ("EtherDeltaTrades.csv", _etherdelta_rows), "idex": ("IDEXTrades.csv", _idex_rows)}
+
+
+def load(d, dex="etherdelta"):
+    # prices and token decimals are shared by both exchanges and live with the EtherDelta files
+    md = d if os.path.exists(os.path.join(d, "token_decimals.json")) else os.path.join(os.path.dirname(d), "etherdelta")
+    dec = {v["address"].lower(): int(v["decimals"]) for v in json.load(open(os.path.join(md, "token_decimals.json"))).values()}
     pts, pv = [], []
-    with open(os.path.join(d, "EtherDollarPrice.csv"), newline="") as fh:
+    with open(os.path.join(md, "EtherDollarPrice.csv"), newline="") as fh:
         r = csv.reader(fh)
         next(r)
         for row in r:
@@ -65,27 +121,16 @@ def load(d):
     traders, tokens = {}, {}
     cols = defaultdict(list)
     n_raw = n_eth = 0
-    with open(os.path.join(d, "EtherDeltaTrades.csv"), newline="") as fh:
-        r = csv.reader(fh)
-        next(r)
-        for row in r:
+    fname, rows_of = DEX[dex]
+    with np.errstate(all="ignore"):
+        for rec in rows_of(os.path.join(d, fname), dec):
             n_raw += 1
-            if len(row) < 9 or any(x == "" for x in row[:9]):
+            if rec is None:
                 continue
-            tx, blk, ts, tget, aget, tgive, agive, maker, taker = row[:9]
-            tget, tgive = tget.lower(), tgive.lower()
-            if (tget == ETH) == (tgive == ETH):        # token-token trades and ETH-ETH are dropped, as in the paper
-                continue
-            bought = float(aget) / 10 ** dec.get(tget, 18)
-            sold = float(agive) / 10 ** dec.get(tgive, 18)
-            if tget == ETH:                            # maker receives ETH, gives the token
-                eth_buyer, eth_seller, tok, eth_amt, tok_amt = maker, taker, tgive, bought, sold
-            else:
-                eth_buyer, eth_seller, tok, eth_amt, tok_amt = taker, maker, tget, sold, bought
+            blk, ts, eth_buyer, eth_seller, tok, eth_amt, tok_amt = rec
             if not (np.isfinite(eth_amt) and np.isfinite(tok_amt)):
                 continue
             n_eth += 1
-            cols["tx"].append(tx)
             cols["block"].append(int(blk))
             cols["ts"].append(int(ts))
             cols["eb"].append(traders.setdefault(eth_buyer.lower(), len(traders)))
@@ -93,8 +138,7 @@ def load(d):
             cols["tok"].append(tokens.setdefault(tok, len(tokens)))
             cols["eth"].append(eth_amt)
             cols["amt"].append(tok_amt)
-    t = {k: np.array(v) for k, v in cols.items() if k != "tx"}
-    t["tx"] = np.array(cols["tx"], dtype=object)
+    t = {k: np.array(v) for k, v in cols.items()}
     # day price: greatest price timestamp <= trade timestamp (the paper's 'cut'); trades outside the table are dropped
     i = np.searchsorted(pts, t["ts"], side="right") - 1
     ok = (i >= 0) & (t["ts"] < pts[-1] + 86400)
@@ -215,13 +259,16 @@ def label_wash(t, relevant):
 # ------------------------------------------------------------------ evaluation
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dir", default="data/etherdelta")
-    ap.add_argument("--out", default="results/etherdelta")
+    ap.add_argument("--dex", default="etherdelta", choices=sorted(DEX))
+    ap.add_argument("--dir", default=None, help="default data/<dex>; prices and decimals from data/etherdelta")
+    ap.add_argument("--out", default=None, help="default results/<dex>")
     ap.add_argument("--width", type=int, default=1 << 16)
     a = ap.parse_args()
+    a.dir = a.dir or os.path.join("data", a.dex)
+    a.out = a.out or os.path.join("results", a.dex)
     os.makedirs(a.out, exist_ok=True)
     t0 = time.time()
-    t, addrs, tok_addrs, counts = load(a.dir)
+    t, addrs, tok_addrs, counts = load(a.dir, a.dex)
     n = t["ts"].size
     log(f"loaded {counts['rows']:,} trades, {n:,} ETH-token trades kept, {addrs.size:,} traders, "
         f"{tok_addrs.size:,} tokens, ${t['usd'].sum()/1e6:,.1f}M [{time.time()-t0:.0f}s]")
@@ -294,8 +341,21 @@ def main():
     # streaming detector, time order, no decay (the whole history is one window)
     t1 = time.time()
     det = BidirFlowDetector(width=a.width, node_width=a.width)
-    for i in range(0, n - int(self_t.sum()), 4096):
-        det.process({k: v[i:i + 4096] for k, v in batch.items()})
+    full = {"src": ids[t["eb"]], "dst": ids[t["es"]], "asset": t["tok"].astype(np.uint64),
+            "amount": t["usd"].astype(np.float64), "t": t["ts"].astype(np.float64),
+            "src_label": addrs[t["eb"]], "dst_label": addrs[t["es"]]}
+    for i in range(0, n, 4096):
+        det.process({k: v[i:i + 4096] for k, v in full.items()})
+    # self-trades: the sketch's top 100 self-trading (account, token) keys against the exact top 100
+    sk = node_keys(full["src"][self_t], full["asset"][self_t])
+    su, sc = np.unique(sk, return_counts=True)
+    exact_top = set(su[np.argsort(-sc)[:100]].tolist())
+    rep_self = det.top_self(100)
+    sk_top = node_keys(addr_to_id(np.array([r["account"] for r in rep_self], dtype=object)),
+                       np.array([r["asset"] for r in rep_self], dtype=np.uint64))
+    self_res = {"self_trades": int(self_t.sum()), "self_trade_accounts": int(su.size),
+                "top100_overlap_with_exact": float(np.mean([int(k) in exact_top for k in sk_top])) if rep_self else 0.0}
+    log(f"   self-trades: sketch top-100 overlaps the exact top-100 by {self_res['top100_overlap_with_exact']:.2f}")
     lab_pairs = {frozenset((addrs[b], addrs[s], int(k))) for b, s, k in
                  zip(nt["eb"][wash], nt["es"][wash], nt["tok"][wash])}
     online = {"throughput_eps": det.stats()["throughput_eps"]}
@@ -315,11 +375,11 @@ def main():
                     "pairs": int(pidx["keys"].size), "two_way_pairs": int(two_way.sum()),
                     "labelled_pairs": int(y.sum()), "accounts": int(nidx["keys"].size),
                     "labelled_accounts": int(yn.sum())},
-           "reference": ref, "pairs": res_pairs, "accounts": res_nodes, "online": online,
+           "reference": ref, "pairs": res_pairs, "accounts": res_nodes, "online": online, "self_trades": self_res,
            "runtime_s": time.time() - t0}
-    with open(os.path.join(a.out, "etherdelta.json"), "w") as fh:
+    with open(os.path.join(a.out, f"{a.dex}.json"), "w") as fh:
         json.dump(out, fh, indent=2, default=lambda o: o.item() if hasattr(o, "item") else str(o))
-    log(f"done in {out['runtime_s']:.0f}s -> {a.out}/etherdelta.json")
+    log(f"done in {out['runtime_s']:.0f}s -> {a.out}/{a.dex}.json")
 
 
 if __name__ == "__main__":

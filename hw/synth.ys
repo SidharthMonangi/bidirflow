@@ -1,0 +1,5 @@
+# Yosys synthesis of the sketch core for a Lattice ECP5 (LFE5U-85F): yowasp-yosys synth.ys
+read_verilog mvs_core.v
+chparam -set W 12 mvs_core
+synth_ecp5 -top mvs_core -json build/mvs_core.json
+tee -o build/synth_stat.txt stat

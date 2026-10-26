@@ -106,6 +106,19 @@ class TestDetector(unittest.TestCase):
         cyc = det.cycles()
         self.assertTrue(any(set(c["accounts"]) == {"11", "12", "13"} for c in cyc))
 
+    def test_self_trades_are_counted(self):
+        rng = np.random.default_rng(2)
+        s, d, a = self._background(rng, n=20_000)
+        s = np.concatenate([s, np.full(25, 7, dtype=np.uint64)])
+        d = np.concatenate([d, np.full(25, 7, dtype=np.uint64)])
+        a = np.concatenate([a, np.full(25, 50.0)])
+        det = BidirFlowDetector(width=1 << 14, node_width=1 << 14, capacity=256)
+        det.process({"src": s, "dst": d, "asset": np.zeros(s.size, dtype=np.uint64), "amount": a,
+                     "t": np.zeros(s.size)})
+        top = det.top_self(1)
+        self.assertEqual(top[0]["account"], "7")
+        self.assertGreaterEqual(top[0]["self_transfers"], 25)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,18 @@
+loaded 5,344,149 trades, 5,340,537 ETH-token trades kept, 249,911 traders, 1,205 tokens, $2,112.6M [55s]
+self-trades: 28,193 ($12.59M) - wash by definition, not pairs
+reference: 6,491 distinct SCCs, 199 recur in >= 100 layers [6s]
+reference: 187,561 wash trades, $71.35M (3.4% of non-self volume), 346 accounts [11s]
+pairs: 2,921,625 (two-way: 151,977), labelled wash pairs: 639; accounts: 873,902, labelled: 645
+   pairs  BidirFlow wash score (ours)            AP=0.702 AUC=0.970 P@100=1.00 P@1000=0.50 AP(two-way pairs)=0.705
+   pairs  Exact wash score (unbounded memory)    AP=0.709 AUC=0.998 P@100=1.00 P@1000=0.50 AP(two-way pairs)=0.710
+   pairs  BidirFlow matched volume R (ours)      AP=0.429 AUC=0.962 P@100=0.75 P@1000=0.37 AP(two-way pairs)=0.442
+   pairs  Exact R (unbounded memory)             AP=0.459 AUC=0.998 P@100=0.75 P@1000=0.37 AP(two-way pairs)=0.460
+   pairs  Count-Min total volume                 AP=0.340 AUC=0.987 P@100=0.70 P@1000=0.29 AP(two-way pairs)=0.425
+   pairs  Random                                 AP=0.000 AUC=0.514 P@100=0.00 P@1000=0.00 AP(two-way pairs)=0.004
+   accts  BidirFlow wash score (ours)            AP=0.467 AUC=0.968 P@100=0.87
+   accts  Exact wash score (unbounded memory)    AP=0.468 AUC=0.983 P@100=0.87
+   accts  Random                                 AP=0.001 AUC=0.512 P@100=0.00
+   offline scoring 34s
+   self-trades: sketch top-100 overlaps the exact top-100 by 0.99
+   online top-20 precision 1.00, top-100 1.00 (322,994 trades/s) [17s]
+done in 127s -> results\idex/idex.json

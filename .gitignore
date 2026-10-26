@@ -15,3 +15,9 @@ venv/
 # Office lock files and temp output
 ~$*
 *.tmp
+hw/build/
+hw/sim/work/
+hw/sim/*.hex
+hw/sim/params.vh
+hw/sim/transcript
+hw/sim/*.wlf

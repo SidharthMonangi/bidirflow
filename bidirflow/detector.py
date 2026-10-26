@@ -28,6 +28,9 @@ from .hashing import node_keys, pair_keys
 from .sketches import LOG_UNIT_USD, MatchedVolumeSketch, log_amount
 
 
+SELF_WIDTH, SELF_CAPACITY = 1 << 12, 256     # self-transfer tier: 0.3 MiB of sketch, 256 candidates
+
+
 class CandidateStore:
     """Bounded set of keys whose score is currently among the largest.
 
@@ -112,7 +115,12 @@ class BidirFlowDetector:
                                     self.edge.clock, capacity)
         self.nodes = CandidateStore(lambda k: self._score(self.node, self.node_l, self.node_n, k),
                                     self.node.clock, capacity)
+        # self-transfers (sender = receiver) are not pairs; on an exchange's trade stream they are
+        # self-trades, the simplest form of wash trading, so they are counted per (account, asset)
+        self.self_n = MatchedVolumeSketch(SELF_WIDTH, depth, seed=seed + 2000, half_life=half_life)
+        self.selfs = CandidateStore(lambda k: self.self_n.estimate(k)["M"], self.self_n.clock, SELF_CAPACITY)
         self.events = 0
+        self.self_events = 0
         self.busy_seconds = 0.0
 
     def _score(self, value_sk, log_sk, count_sk, keys):
@@ -129,6 +137,7 @@ class BidirFlowDetector:
         src, dst = batch["src"], batch["dst"]
         ok = src != dst
         if not ok.all():
+            self._self_transfers({k: v[~ok] for k, v in batch.items()})
             batch = {k: v[ok] for k, v in batch.items()}
             src, dst = batch["src"], batch["dst"]
         if src.size == 0:
@@ -174,6 +183,15 @@ class BidirFlowDetector:
                                            for i in nfirst[mask]])
         self.events += n
         self.busy_seconds += time.perf_counter() - t0
+
+    def _self_transfers(self, b):
+        k = node_keys(b["src"], b["asset"])
+        ones = np.ones(k.size)
+        self.self_n.update(k, ones, ones, b["t"])
+        lbl = b.get("src_label", b["src"])
+        uk, first = np.unique(k, return_index=True)
+        self.selfs.offer(uk, lambda mask: [(str(lbl[i]), int(b["asset"][i]), int(b["src"][i])) for i in first[mask]])
+        self.self_events += k.size
 
     # ------------------------------------------------------------------ queries
     @staticmethod
@@ -222,6 +240,11 @@ class BidirFlowDetector:
                  "inflow": float(v["fwd"][i]), "outflow": float(v["bwd"][i]), "passes": float(c["R"][i]) / 2.0,
                  "bound": bound, "certified": bool(v["R"][i] > bound), "p_value": float(pv[i])}
                 for i, m in enumerate(metas)], delta
+
+    def top_self(self, k=20, exclude=None):
+        """Accounts that most often transfer to themselves (self-trades on an exchange stream)."""
+        keys, metas, scores = self._filtered(self.selfs, k, exclude, lambda m: (m[0],))
+        return [{"account": m[0], "asset": m[1], "self_transfers": float(scores[i])} for i, m in enumerate(metas)]
 
     def pair_stats(self, a_id, b_id, asset):
         """Sketch view of one pair (a, b, asset): score, matched volume, a->b / b->a, round trips,
@@ -329,8 +352,9 @@ class BidirFlowDetector:
             "events": self.events,
             "throughput_eps": self.events / self.busy_seconds if self.busy_seconds else 0.0,
             "sketch_bytes": sum(s.nbytes for s in (self.edge, self.edge_n, self.edge_l,
-                                                   self.node, self.node_n, self.node_l)),
-            "candidate_bytes": self.pairs.nbytes + self.nodes.nbytes,
+                                                   self.node, self.node_n, self.node_l, self.self_n)),
+            "candidate_bytes": self.pairs.nbytes + self.nodes.nbytes + self.selfs.nbytes,
+            "self_transfers": self.self_events,
             "edge_bound": self.edge.error_bound()[0],
             "node_bound": self.node.error_bound()[0],
             "edge_volume": self.edge.total_volume(),

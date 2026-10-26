@@ -113,7 +113,7 @@
     }
   },
   "online": {
-    "throughput_eps": 209603.47962243232,
+    "throughput_eps": 245230.45970238512,
     "P@20": 0.9,
     "top20": [
       {
@@ -319,5 +319,10 @@
     ],
     "P@100": 0.57
   },
-  "runtime_s": 113.63253164291382
+  "self_trades": {
+    "self_trades": 58799,
+    "self_trade_accounts": 7139,
+    "top100_overlap_with_exact": 1.0
+  },
+  "runtime_s": 92.37367224693298
 }

@@ -25,16 +25,25 @@ however large, score ≈ 0. Every score comes with a self-computed error bound a
 | same, held-out 12 h window one week earlier (no tuning) | **0.901** | 0.929 | 0.010 | 0.000 |
 | same, pre-registered 12 h window four weeks earlier | **0.944** | 0.962 | 0.012 | 0.000 |
 | **real** EtherDelta wash pairs, labelled by a published detector (2.7 M pairs) | **0.716** | 0.724 | 0.066 | |
+| **real** IDEX wash pairs, same labeller (2.9 M pairs) | **0.702** | 0.709 | 0.340 | |
+| second chain: Polygon PoS, 12 h, no setting changed | **0.952** | 0.971 | 0.007 | 0.000 |
 | online top-60 precision (original / held-out / pre-registered) | **0.930 / 0.913 / 0.940** | | | |
 | planted rings recovered (original / held-out / pre-registered) | **88% / 92% / 97%** | | | |
 | AP, smallest quarter of amounts (original / held-out / pre-registered) | **0.79 / 0.69 / 0.88** | 0.99 / 0.92 / 0.94 | | |
 | throughput | **213k transfers/s** (≈10,800× real time) | | | |
 | memory | **32.2 MiB, constant** | ≥18.7 MiB at 12 h, +23 B per transfer | | |
+| 7.5 days of mainnet with 6 h decay (11.6 M transfers) | **32.3–32.8 MiB**, 79% of new wash pairs in top 30, 85% of new rings | ≥185 MiB | | |
 
-**Real labels.** `experiments/etherdelta.py` ports the wash-trade labeller of Victor & Weintraud (WWW 2021) to Python,
-reproduces their published EtherDelta counts (48 trader sets, 10,951 wash trades, $11.05M besides self-trades) on all
-3.58 M trades from Zenodo record 4540223, and ranks the same trades with BidirFlow: AP 0.716 against 0.724 exact, and
-18 of the streaming detector's top 20 pairs are labelled wash pairs ([results/etherdelta](results/etherdelta)).
+**Real labels.** `experiments/etherdelta.py` ports the wash-trade labeller of Victor & Weintraud (WWW 2021) to Python
+and reproduces their published counts on all EtherDelta and IDEX trades from Zenodo record 4540223 (EtherDelta: 48
+trader sets, 10,951 wash trades besides self-trades; IDEX: 199 sets, 187,561). BidirFlow ranks the same trades: AP 0.716
+and 0.702 against 0.724 and 0.709 exact; the streaming detector's top pairs are labelled wash pairs (18 of 20 on
+EtherDelta, 100 of 100 on IDEX) ([results/etherdelta](results/etherdelta), [results/idex](results/idex)). Self-trades,
+which are not pairs, are counted in a small extra sketch (`det.top_self()`).
+
+**Hardware.** [hw/](hw/) has a Verilog version of the sketch core, checked bit for bit against a Python model in
+ModelSim on real transfers and placed and routed for a Lattice ECP5-85 FPGA: 77.6 MHz, one update per clock, 75 M
+updates/s at 75 MHz ([results/hw/fpga.json](results/hw/fpga.json)).
 
 **Pre-registration.** The configuration and pass criteria for the third window were committed in
 [docs/PREREGISTRATION_W3.md](docs/PREREGISTRATION_W3.md) before it was run; all five criteria were met
@@ -51,7 +60,7 @@ the log-amount unit (micro-dollars: smallest-quarter AP 0.38 → 0.84), and
 
 ```bash
 pip install -r requirements.txt          # numpy, matplotlib only
-python -m unittest discover tests        # 19 tests
+python -m unittest discover tests        # 20 tests
 python dashboard/server.py               # LIVE dashboard on Ethereum mainnet → http://localhost:8765
 ```
 
@@ -144,7 +153,9 @@ bidirflow/
   metrics.py     AP, ROC-AUC, P@k, R@k
 experiments/     fetch_data.py, run_benchmark.py, make_report.py,
                  ablation.py (design choices), amlworld.py (external labelled data, IBM AMLworld),
-                 etherdelta.py (real wash-trade labels, port of the Victor & Weintraud pipeline; needs scipy)
+                 etherdelta.py (real wash-trade labels, EtherDelta and IDEX, port of the Victor & Weintraud pipeline;
+                 needs scipy), fetch_chain.py (Polygon), fetch_days.py + long_run.py (7.5 days with decay)
+hw/              Verilog sketch core, testbench, bit-exact Python model, synthesis scripts
 dashboard/       server.py (stdlib HTTP, /api/snapshot, /api/ask), index.html (vanilla JS), ask.py (terminal client)
 docs/            PATENT_DRAFT.md, PAPER.md, REVIEW3_PLAN.md
 docs/figures/    make_figures.py → filing/drawings.pdf + FIG1–4.png (B/W, A4), slides/*.png (colour)

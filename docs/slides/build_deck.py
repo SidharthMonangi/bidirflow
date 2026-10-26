@@ -628,35 +628,46 @@ def s_results_system(s, d):
     clear_body(s)
     tp, mem = d["throughput"], d["memory"]
     stats = [(f"{tp['events_per_sec']/1000:.0f}k/s", "transfers processed, one CPU core"),
-             (f"{tp['realtime_headroom_x']:,.0f}×", "faster than Ethereum produces them"),
+             (f"{d['fpga']['timing_closed_at_mhz']:.0f} M/s", "updates on an FPGA core (ECP5, synthesised)"),
              (f"{tp['latency_us_per_event_p50']:.1f} µs", "median time per transfer"),
              (f"{mem['bidirflow_mib']:.1f} MiB", "fixed memory, all tiers")]
     w = (XW - 3 * 0.2) / 4
     for k, (num, lab) in enumerate(stats):
         stat(s, X0 + k * (w + 0.2), Y0, w, 1.12, num, lab, num_size=26)
-    # memory: measured exact growth for 12 h, linear projection to 24 h, fixed sketch
-    g = d["memory_growth"]
-    slope = (g[-1]["exact_mib"] - g[0]["exact_mib"]) / (g[-1]["hours"] - g[0]["hours"])
-    hours = list(range(1, 25))
-    measured = [p["exact_mib"] for p in g] + [None] * 12
-    projected = [None] * 11 + [g[-1]["exact_mib"] + slope * (h - 12) for h in range(12, 25)]
+    lr = d.get("long_run")
     cd = CategoryChartData()
-    cd.categories = [str(h) for h in hours]
-    cd.add_series("Exact state, measured", measured)
-    cd.add_series("Exact state, projected", projected)
-    cd.add_series("BidirFlow, fixed", [mem["bidirflow_mib"]] * 24)
+    if lr:
+        # measured over 7.5 days of mainnet, one point per 12-hour file
+        rows = lr["per_file"]
+        cd.categories = [f"{r['hours'] / 24:.1f}" for r in rows]
+        cd.add_series("Exact state, measured", [r["exact_state_mib_lower_bound"] for r in rows])
+        cd.add_series("BidirFlow, measured", [r["detector_mib"] for r in rows])
+        caption = (f"Measured over {lr['summary']['hours'] / 24:.1f} days of mainnet ({lr['summary']['transfers'] / 1e6:.1f} M "
+                   f"transfers): exact state reaches {lr['summary']['exact_state_mib_final']:.0f} MiB; the sketch stays fixed.")
+        title = "Memory (MiB) vs days of stream"
+    else:
+        # measured exact growth for 12 h, linear projection to 24 h, fixed sketch
+        g = d["memory_growth"]
+        slope = (g[-1]["exact_mib"] - g[0]["exact_mib"]) / (g[-1]["hours"] - g[0]["hours"])
+        cd.categories = [str(h) for h in range(1, 25)]
+        cd.add_series("Exact state, measured", [p["exact_mib"] for p in g] + [None] * 12)
+        cd.add_series("Exact state, projected", [None] * 11 + [g[-1]["exact_mib"] + slope * (h - 12) for h in range(12, 25)])
+        cd.add_series("BidirFlow, fixed", [mem["bidirflow_mib"]] * 24)
+        caption = "Exact state passes the fixed sketch after ~21 h and keeps growing (≈262 MiB after 7 days)."
+        title = "Memory (MiB) vs hours of stream"
     y2 = Y0 + 1.35
     gf = s.shapes.add_chart(XL_CHART_TYPE.LINE, I(X0), I(y2), I(6.0), I(YB - y2 - 0.45), cd)
     ch = gf.chart
     style_chart(ch, 11)
-    chart_title(ch, "Memory (MiB) vs hours of stream", 13)
+    chart_title(ch, title, 13)
     ch.has_legend = True
     ch.legend.position = XL_LEGEND_POSITION.BOTTOM
     ch.legend.include_in_layout = False
     axis_quiet(ch.value_axis)
     axis_quiet(ch.category_axis, gridlines=False)
     ch.category_axis.tick_labels.font.size = Pt(10)
-    for ser, col, dash in zip(ch.series, (NAVY, NAVY, RED), (None, "dash", None)):
+    styles = ((NAVY, None), (RED, None)) if lr else ((NAVY, None), (NAVY, "dash"), (RED, None))
+    for ser, (col, dash) in zip(ch.series, styles):
         ser.format.line.color.rgb = col
         ser.format.line.width = Pt(2.5)
         ser.smooth = False
@@ -664,8 +675,7 @@ def s_results_system(s, d):
             ln = ser.format.line._get_or_add_ln()
             pd = etree.SubElement(ln, qn("a:prstDash"))
             pd.set("val", dash)
-    textbox(s, X0, YB - 0.4, 6.0, 0.4, [{"runs": "Exact state passes the fixed sketch after ~21 h and keeps growing "
-                                                 "(≈262 MiB after 7 days).", "size": 12, "color": MUTED}])
+    textbox(s, X0, YB - 0.4, 6.0, 0.4, [{"runs": caption, "size": 12, "color": MUTED}])
     # sensitivity to manipulated amount size
     bands = d["bands"]
     cd = CategoryChartData()
@@ -689,9 +699,10 @@ def s_results_system(s, d):
         ser.format.fill.solid()
         ser.format.fill.fore_color.rgb = col
     textbox(s, 6.85, YB - 0.4, 5.88, 0.4, [{"runs": "Amount quantile band of the real distribution. Small trades "
-                                                    "are the hard case.", "size": 12, "color": MUTED}])
-    notes(s, "Be upfront about two limits: over a 12 h window exact state is still smaller (the win is that ours "
-             "never grows), and very small wash trades (bottom quarter of amounts) are hard for the sketch.")
+                                                    "are the hardest case.", "size": 12, "color": MUTED}])
+    notes(s, "Memory is measured, not projected: 7.5 days of mainnet through one detector with decay. Exact per-pair "
+             "state passes the sketch after about a day and reaches 185 MiB; ours stays at 32 MiB. The 75 M/s figure is "
+             "a synthesised and simulated FPGA design, not a tested board. Small trades are still the hardest case.")
 
 
 def s_validation(s, d):
@@ -739,31 +750,34 @@ def s_validation(s, d):
         "size": 12, "color": MUTED}])
     # right: real labels from a published detector, then the two untouched windows
     ed = d["etherdelta"]
+    ix = d["idex"]["pairs"]
     ep, eo = ed["pairs"], ed["online"]
     top = eo["top20"]
     x = 7.75
     w = 12.73 - x
     stats = [(f"{ep['BidirFlow wash score (ours)']['AP']:.2f}",
               f"AP on real EtherDelta wash trades labelled by a published method [Victor & Weintraud] "
-              f"(exact: {ep['Exact wash score (unbounded memory)']['AP']:.2f}; random: 0.00)"),
-             (f"{sum(r['reference_wash'] for r in top)}/{len(top)}",
-              f"of the live detector's top pairs are those labelled wash trades "
-              f"({ed['data']['kept']/1e6:.1f} M trades, {ed['data']['pairs']/1e6:.1f} M pairs)")]
+              f"(exact {ep['Exact wash score (unbounded memory)']['AP']:.2f}); IDEX: {ix['BidirFlow wash score (ours)']['AP']:.2f} "
+              f"(exact {ix['Exact wash score (unbounded memory)']['AP']:.2f})"),
+             (f"{sum(r['reference_wash'] for r in top)}/{len(top)} · {d['idex']['online']['P@100'] * 100:.0f}/100",
+              f"of the live detector's top pairs are labelled wash trades (EtherDelta · IDEX, "
+              f"{(ed['data']['kept'] + d['idex']['data']['kept'])/1e6:.1f} M real trades)")]
     y = Y0
     for num, lab in stats:
         stat(s, x, y, w, 1.3, num, lab, num_size=26)
         y += 1.45
-    h, w3 = d["heldout"], d["w3"]
+    h, w3, pg = d["heldout"], d["w3"], d["polygon"]
     ap = lambda r, k: r["pairs_ap"][k][0]
     ours, ex = "BidirFlow wash score (ours)", "Exact wash score (unbounded memory)"
     ch_ = min(YB - y, 1.75)
     card(s, x, y, w, ch_)
     textbox(s, x + 0.2, y + 0.1, w - 0.4, ch_ - 0.2, [
-        {"runs": "Two untouched windows", "size": 15, "bold": True, "color": NAVY, "space_after": 4},
+        {"runs": "Untouched windows, second chain", "size": 15, "bold": True, "color": NAVY, "space_after": 4},
         {"runs": (f"Held-out: AP {ap(h, ours):.2f} (exact {ap(h, ex):.2f}), rings {h['online']['rings_recovered']*100:.0f}%. "
                   f"Pre-registered W3: AP {ap(w3, ours):.2f} (exact {ap(w3, ex):.2f}), "
-                  f"rings {w3['online']['rings_recovered']*100:.0f}%. "
-                  "AMLworld (one-shot bank laundering): out of scope."), "size": 13, "space_after": 0}])
+                  f"rings {w3['online']['rings_recovered']*100:.0f}%. Polygon: AP {ap(pg, ours):.2f} "
+                  f"(exact {ap(pg, ex):.2f}). AMLworld (one-shot laundering): out of scope."),
+         "size": 13, "space_after": 0}])
     notes(s, "The checks an examiner asks for. Real labels: we re-ran the published wash-trade detector of Victor and "
              "Weintraud on every EtherDelta trade (it reproduces their paper's counts) and ranked the same trades with "
              "BidirFlow in fixed memory: average precision matches the exact score, and 18 of the live top 20 are "

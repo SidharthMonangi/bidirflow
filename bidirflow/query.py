@@ -219,6 +219,16 @@ class QueryEngine:
                 else:
                     levels.append("medium")
                     reasons.append(text + " Typical of layering, but also of exchange deposit addresses.")
+        selfs = defaultdict(lambda: [0, 0.0])
+        for blk, li, tx, asset, src, dst, amt in rows:
+            if src == dst == address:
+                selfs[asset][0] += 1
+                selfs[asset][1] += amt
+        for asset, (n, vol) in selfs.items():
+            if n >= WASH_TRIPS and not me_con:
+                levels.append("medium")
+                reasons.append(f"{n} transfers of {SYMBOLS[asset]} to itself ({usd(vol)}). On an exchange these would be "
+                               "self-trades, the simplest wash trade; on a token contract they move nothing.")
         for c in cyc_ok[:3]:
             text = (f"Member of a {c['length']}-account circular flow in {SYMBOLS[c['asset']]} "
                     f"(bottleneck {usd(c['bottleneck'])}), confirmed by its exact transfers: "

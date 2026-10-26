@@ -1,0 +1,52 @@
+{
+  "device": "Lattice ECP5 LFE5U-85F (CABGA756), Yosys 0.70 + nextpnr-ecp5 0.11.1",
+  "core": "one Matched-Volume Sketch: Count-Min + Count-Sketch, depth 5, width 2^12, 32-bit counters, block RAM",
+  "fmax_mhz_seeds_1_2_3": [
+    77.63,
+    75.53,
+    74.35
+  ],
+  "timing_closed_at_mhz": 75,
+  "utilisation": {
+    "TRELLIS_COMB": [
+      4938,
+      83640
+    ],
+    "TRELLIS_FF": [
+      3344,
+      83640
+    ],
+    "DP16KD": [
+      80,
+      208
+    ],
+    "MULT18X18D": [
+      30,
+      156
+    ],
+    "TRELLIS_IO": [
+      182,
+      365
+    ]
+  },
+  "simulation": {
+    "tool": "ModelSim Intel FPGA Starter 10.5b",
+    "operations": 20996,
+    "queries": 976,
+    "mismatches": 0,
+    "cycles": 20996,
+    "note": "one operation per clock, no stalls; disabling either forwarding path gives 128 / 102 mismatches"
+  },
+  "updates_per_second_at_75mhz": 75000000.0,
+  "accuracy_hw_arithmetic_vs_software_AP": {
+    "software_float": [
+      0.9626285333628081,
+      0.019968030628006155
+    ],
+    "hardware_integer": [
+      0.9515221342925765,
+      0.019610764548322043
+    ],
+    "width": 131072
+  }
+}
