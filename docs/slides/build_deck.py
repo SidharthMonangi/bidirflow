@@ -484,7 +484,7 @@ def s_fr(s):
           "Attach an error bound and p-value to every alert; flag smart contracts",
           "Live dashboard, plus a replay mode with planted ground truth",
           "Reproducible benchmark against an exact oracle and baselines"]
-    nfr = ["≥ 100k transfers/s (measured 176k)",
+    nfr = ["≥ 100k transfers/s (measured 213k)",
            "Fixed memory ≤ 32 MiB, independent of accounts",
            "< 10 ms processing per block (measured 3–9 ms)",
            "Runs on a laptop: Python 3.10+, numpy, matplotlib",
@@ -703,11 +703,13 @@ def s_validation(s, d):
              ("v1 + Count-Mean-Min", "+ Count-Mean-Min (unbiased total)"),
              ("v1 + looser hops (q=0.998)", "+ looser cycle threshold"),
              ("v1 + looser hops + 2-sketch check", "+ looser threshold, 2-sketch check"),
-             ("compact (final)", "Final: 32-bit counters, 2× width")]
+             ("compact with log unit $1 (before)", "32-bit counters, 2× width"),
+             ("compact (final)", "Final: + log of micro-dollars")]
     cd = CategoryChartData()
     cd.categories = [lab for _, lab in reversed(order)]
     cd.add_series("Wash-pair AP", [ab[k]["pair_AP"][0] for k, _ in reversed(order)])
     cd.add_series("Rings recovered", [ab[k]["rings"][0] for k, _ in reversed(order)])
+    cd.add_series("AP, smallest amounts", [ab[k]["small_AP"][0] for k, _ in reversed(order)])
     gf = s.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, I(X0), I(Y0 - 0.05), I(7.0), I(4.75), cd)
     ch = gf.chart
     style_chart(ch, 11)
@@ -716,52 +718,58 @@ def s_validation(s, d):
     ch.legend.position = XL_LEGEND_POSITION.BOTTOM
     ch.legend.include_in_layout = False
     plot = ch.plots[0]
-    plot.gap_width = 45
+    plot.gap_width = 35
     plot.has_data_labels = True
     dl = plot.data_labels
     dl.number_format, dl.number_format_is_linked = "0.00", False
     dl.position = XL_LABEL_POSITION.OUTSIDE_END
-    dl.font.size = Pt(10)
+    dl.font.size = Pt(8)
     va = ch.value_axis
     va.minimum_scale, va.maximum_scale, va.major_unit = 0, 1.15, 0.2
     va.tick_labels.number_format, va.tick_labels.number_format_is_linked = "0.0", False
     axis_quiet(va)
     axis_quiet(ch.category_axis, gridlines=False)
-    for ser, col in zip(ch.series, (RED, NAVY)):
+    for ser, col in zip(ch.series, (RED, NAVY, MUTED)):
         ser.format.fill.solid()
         ser.format.fill.fore_color.rgb = col
     fc = [ab[k]["false_cycles"][0] for k, _ in order]
     textbox(s, X0, Y0 + 4.75, 7.0, YB - Y0 - 4.75, [{"runs": (
-        f"False cycles per run: {fc[0]:.0f} / {fc[1]:.0f} / {fc[2]:.0f} / {fc[3]:.0f} / {fc[4]:.0f} (top to bottom). "
+        f"False cycles per run (top to bottom): {' / '.join(f'{v:.0f}' for v in fc)}. "
         "A looser threshold finds more rings but invents cycles; a second, independently hashed sketch removes them."),
         "size": 12, "color": MUTED}])
-    # right: held-out window and external data
-    h, ho = d["heldout"], d["heldout"]["online"]
-    hap = h["pairs_ap"]
-    ah = d["ablation_heldout"]
+    # right: real labels from a published detector, then the two untouched windows
+    ed = d["etherdelta"]
+    ep, eo = ed["pairs"], ed["online"]
+    top = eo["top20"]
     x = 7.75
     w = 12.73 - x
-    stats = [(f"{hap['BidirFlow wash score (ours)'][0]:.2f}",
-              f"AP on a second 12 h window, untouched while tuning (exact: {hap['Exact wash score (unbounded memory)'][0]:.2f})"),
-             (f"{ho['rings_recovered']*100:.0f}%",
-              f"rings recovered there; {ho['cycles_not_injected'] - ho['cycles_not_injected_but_real']:.0f} false cycles per run, "
-              f"0 with the 2-sketch check ({ah['compact + 2-sketch check']['rings'][0]*100:.0f}% rings)")]
+    stats = [(f"{ep['BidirFlow wash score (ours)']['AP']:.2f}",
+              f"AP on real EtherDelta wash trades labelled by a published method [Victor & Weintraud] "
+              f"(exact: {ep['Exact wash score (unbounded memory)']['AP']:.2f}; random: 0.00)"),
+             (f"{sum(r['reference_wash'] for r in top)}/{len(top)}",
+              f"of the live detector's top pairs are those labelled wash trades "
+              f"({ed['data']['kept']/1e6:.1f} M trades, {ed['data']['pairs']/1e6:.1f} M pairs)")]
     y = Y0
     for num, lab in stats:
         stat(s, x, y, w, 1.3, num, lab, num_size=26)
         y += 1.45
-    aml = d["amlworld"]
-    card(s, x, y, w, YB - y)
-    textbox(s, x + 0.2, y + 0.1, w - 0.4, YB - y - 0.2, [
-        {"runs": "External labels: IBM AMLworld", "size": 15, "bold": True, "color": NAVY, "space_after": 4},
-        {"runs": (f"{aml['data']['transfers']/1e6:.1f} M bank transfers, {aml['data']['attempts']} labelled laundering "
-                  "attempts. Mules there pass money on once, like everyone else: even the exact score is near chance "
-                  f"(AP {aml['mule_AP']['Exact P in USD (unbounded memory)']['AP']:.3f}). BidirFlow is for repeated "
-                  "round trips, not one-shot laundering."), "size": 13, "space_after": 0}])
-    notes(s, "Three checks an examiner asks for. Ablation: the final design gains accuracy at the same memory by "
-             "storing the count and log sketches in 32-bit counters at twice the width. Held-out: a second 12-hour "
-             "window a week earlier, never used for tuning, gives the same picture. AMLworld: on someone else's "
-             "labels for a different crime (one-shot bank laundering) the method does not help, which marks its scope.")
+    h, w3 = d["heldout"], d["w3"]
+    ap = lambda r, k: r["pairs_ap"][k][0]
+    ours, ex = "BidirFlow wash score (ours)", "Exact wash score (unbounded memory)"
+    ch_ = min(YB - y, 1.75)
+    card(s, x, y, w, ch_)
+    textbox(s, x + 0.2, y + 0.1, w - 0.4, ch_ - 0.2, [
+        {"runs": "Two untouched windows", "size": 15, "bold": True, "color": NAVY, "space_after": 4},
+        {"runs": (f"Held-out: AP {ap(h, ours):.2f} (exact {ap(h, ex):.2f}), rings {h['online']['rings_recovered']*100:.0f}%. "
+                  f"Pre-registered W3: AP {ap(w3, ours):.2f} (exact {ap(w3, ex):.2f}), "
+                  f"rings {w3['online']['rings_recovered']*100:.0f}%. "
+                  "AMLworld (one-shot bank laundering): out of scope."), "size": 13, "space_after": 0}])
+    notes(s, "The checks an examiner asks for. Real labels: we re-ran the published wash-trade detector of Victor and "
+             "Weintraud on every EtherDelta trade (it reproduces their paper's counts) and ranked the same trades with "
+             "BidirFlow in fixed memory: average precision matches the exact score, and 18 of the live top 20 are "
+             "labelled wash pairs. Ablation: 32-bit counters at twice the width, and measuring log-amounts in "
+             "micro-dollars, both at zero memory cost. Two further 12-hour windows, one of them pre-registered "
+             "before it was run, give the same picture. AMLworld marks the scope: one-shot laundering is not round trips.")
 
 
 def s_demo(s):
@@ -831,10 +839,10 @@ def s_conclusion(s, d):
              f"{ap['Count-Min total volume'][0]:.2f} for Count-Min heavy hitters and {ap['MIDAS-R'][0]:.2f} for MIDAS-R",
              f"Runs live on mainnet at {d['throughput']['events_per_sec']/1000:.0f}k transfers/s in "
              f"{d['memory']['bidirflow_mib']:.1f} MiB, every alert with a bound and p-value",
-             "Limits: very small trades are hard; labels are planted; one-shot laundering (AMLworld) is out of scope"]
+             "Real labels (EtherDelta): AP 0.72, same as exact; limits: small trades hardest, one-shot laundering out of scope"]
     future = ["FPGA / P4 switch version (claimed in the patent)",
               "Integration with UPI or bank payment switches",
-              "A dedicated tier for very small transfers",
+              "More labelled data: IDEX and NFT wash trades",
               "Decode DEX swaps to catch cross-token round trips",
               "Merge sketches across sites (they are linear)"]
     ch_ = 3.95

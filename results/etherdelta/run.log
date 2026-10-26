@@ -1,0 +1,17 @@
+loaded 3,576,607 trades, 3,575,235 ETH-token trades kept, 323,607 traders, 6,550 tokens, $2,140.9M [43s]
+self-trades: 58,799 ($64.80M) - wash by definition, not pairs
+reference: 5,579 distinct SCCs, 48 recur in >= 100 layers [7s]
+reference: 10,951 wash trades, $11.05M (0.5% of non-self volume), 90 accounts [1s]
+pairs: 2,705,527 (two-way: 39,932), labelled wash pairs: 75; accounts: 1,192,728, labelled: 138
+   pairs  BidirFlow wash score (ours)            AP=0.716 AUC=0.960 P@100=0.57 P@1000=0.06 AP(two-way pairs)=0.718
+   pairs  Exact wash score (unbounded memory)    AP=0.724 AUC=0.999 P@100=0.57 P@1000=0.06 AP(two-way pairs)=0.724
+   pairs  BidirFlow matched volume R (ours)      AP=0.239 AUC=0.871 P@100=0.32 P@1000=0.05 AP(two-way pairs)=0.245
+   pairs  Exact R (unbounded memory)             AP=0.252 AUC=0.997 P@100=0.32 P@1000=0.06 AP(two-way pairs)=0.252
+   pairs  Count-Min total volume                 AP=0.066 AUC=0.903 P@100=0.10 P@1000=0.04 AP(two-way pairs)=0.215
+   pairs  Random                                 AP=0.000 AUC=0.535 P@100=0.00 P@1000=0.00 AP(two-way pairs)=0.002
+   accts  BidirFlow wash score (ours)            AP=0.165 AUC=0.938 P@100=0.31
+   accts  Exact wash score (unbounded memory)    AP=0.170 AUC=0.983 P@100=0.31
+   accts  Random                                 AP=0.000 AUC=0.529 P@100=0.00
+   offline scoring 41s
+   online top-20 precision 0.90, top-100 0.57 (209,603 trades/s) [17s]
+done in 114s -> results/etherdelta/etherdelta.json

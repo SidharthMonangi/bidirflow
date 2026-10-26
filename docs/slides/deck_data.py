@@ -43,6 +43,11 @@ def main():
     out["ablation"] = json.load(open(os.path.join(ROOT, "results", "ablation.json")))
     out["ablation_heldout"] = json.load(open(os.path.join(ROOT, "results", "heldout", "ablation.json")))
     out["amlworld"] = json.load(open(os.path.join(ROOT, "results", "amlworld", "amlworld.json")))
+    w3 = json.load(open(os.path.join(ROOT, "results", "w3", "results.json")))
+    out["w3"] = {"pairs_ap": {k: v["AP"] for k, v in w3["detection"]["pairs_eoa"].items()},
+                 "online": w3["detection"]["online"]}
+    out["ablation_w3"] = json.load(open(os.path.join(ROOT, "results", "w3", "ablation.json")))
+    out["etherdelta"] = json.load(open(os.path.join(ROOT, "results", "etherdelta", "etherdelta.json")))
     # memory growth of exact per-pair state over the recorded 12 h stream
     batch = load_csv(os.path.join(ROOT, "data", "eth_transfers.csv.gz"))
     pidx = pair_index(batch)

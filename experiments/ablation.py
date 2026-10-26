@@ -45,7 +45,7 @@ VARIANTS = {
     # final + every cycle hop confirmed in the independently hashed log-value sketch
     "compact + 2-sketch check": {"compact": True, "cycles": {"confirm": "log"}},
     # final layout, but log-amounts measured in dollars (log1p(USD)) as in the first two reports
-    "compact, log unit $1 (before)": {"compact": True, "log_unit": 1.0},
+    "compact with log unit $1 (before)": {"compact": True, "log_unit": 1.0},
 }
 
 

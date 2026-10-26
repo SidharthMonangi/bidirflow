@@ -126,7 +126,8 @@ Drawings are in `docs/figures/filing/drawings.pdf` (FIG1–FIG4.png at 300 dpi).
    pair {u, v} together with the asset to a single 64-bit key through a mixing function, and sets a sign
    σ = +1 if the sender has the smaller identifier and −1 otherwise;
 3. **an edge-tier memory (103)** holding three pairs of arrays, one pair per weighting of each transfer (its value
-   in the common currency, a unit count, and the logarithm of one plus the value). Each pair consists of a d × w
+   in the common currency, a unit count, and the logarithm of one plus the value expressed in a small unit u, in
+   the preferred embodiment one micro-unit of the currency, u = 10^-6 USD). Each pair consists of a d × w
    array **C** (203) of unsigned counters and a d × w array **S** (204) of signed counters, addressed by independent
    row hash functions h_r (202) and sign functions g_r (Fig. 2). The count and log-value pairs hold small numbers,
    so in the preferred embodiment they use 32-bit counters at width 2w, in the memory that 64-bit counters at
@@ -151,7 +152,7 @@ Drawings are in `docs/figures/filing/drawings.pdf` (FIG1–FIG4.png at 300 dpi).
 [010] For each batch of transfers:
 S1. Drop self-transfers and mint/burn records.
 S2. Compute pair key k_e and sign σ_e; compute node keys k_in = (receiver, asset), k_out = (sender, asset).
-S3. For each of the three weightings x (value, 1, log(1 + value)) and each row r:
+S3. For each of the three weightings x (value, 1, log(1 + value/u)) and each row r:
     C[r, h_r(k_e)] += x·γ ; S[r, h_r(k_e)] += g_r(k_e)·σ_e·x·γ, where γ is the decay factor.
 S4. Repeat S3 on the node tier with (k_in, +1) and (k_out, −1).
 S5. For the distinct keys in the batch, compute R̂ = max(0, min_r C[r, h_r(k)] − |median_r g_r(k)·S[r, h_r(k)]|)
@@ -207,30 +208,48 @@ All estimates fell within the bound of paragraph [012].
 
 [015] **Example 2 — memory.** Exact per-pair tracking needed at least 18.7 MiB after 12 hours and grew by about 23 bytes
 per transfer without limit (≈262 MiB after 7 days at the same rate). The invention used a constant 32.4 MiB for all
-tiers (30.0 MiB of arrays and 2.4 MiB of candidates), and with time decay it runs indefinitely without growth or reset.
+tiers (30.0 MiB of arrays and 2.2 MiB of candidates), and with time decay it runs indefinitely without growth or reset.
 
 [016] **Example 3 — detection.** Sixty wash-trading pairs and thirty 3- to 5-account rings were planted in the real
 stream, with amounts drawn from the real amount distribution (5 independent repetitions). With known smart contracts
-excluded, the invention ranked the wash pairs with average precision 0.956 ± 0.021 (exact unbounded-memory computation
-of the same score: 0.980). At equal memory, a Count-Min total-volume heavy-hitter scheme scored 0.009, and the
+excluded, the invention ranked the wash pairs with average precision 0.963 ± 0.020 (exact unbounded-memory computation
+of the same score: 0.981). At equal memory, a Count-Min total-volume heavy-hitter scheme scored 0.009, and the
 MIDAS-R streaming anomaly detector, given 1.5× the memory, scored 0.000. The precision of the online top-60 report
-was 0.930. The cycle-recovery unit recovered 87% of the planted rings. Every other cycle it reported was
-confirmed, against the full transaction data, to really exist on the blockchain.
+was 0.930. The cycle-recovery unit recovered 88% of the planted rings. Every other cycle it reported was
+confirmed, against the full transaction data, to really exist on the blockchain. On two further 12-hour windows,
+recorded one and four weeks earlier and not used to design or tune the invention (the configuration for the second
+of them being fixed in writing before it was processed), the same experiment gave average precision 0.901 and 0.944
+(exact: 0.929 and 0.962), online top-60 precision 0.913 and 0.940, and 92% and 97% of rings recovered.
 
 [016a] **Example 3a — reduced-precision ranking arrays.** With the count and log-value pairs held as 64-bit counters at
-width w = 2^16 instead, in the same memory, the same experiment gave average precision 0.862, online top-60 precision
-0.867 and 63% of rings recovered (5 repetitions). On a second 12-hour window recorded one week earlier and not used
-for tuning, the two configurations gave average precision 0.840 and 0.892. Halving the counter size and doubling the width therefore
+width w = 2^16 instead, in the same memory, the same experiment gave average precision 0.860, online top-60 precision
+0.837 and 64% of rings recovered (5 repetitions). On a second 12-hour window recorded one week earlier and not used
+for tuning, the two configurations gave average precision 0.829 and 0.901. Halving the counter size and doubling the width therefore
 raised all three measures without any extra memory or loss of speed.
 
 [016b] **Example 3b — two-array confirmation of cycle hops (step C8).** With 64-bit arrays at width 2^16, loosening
-the threshold of step C4 from the 0.9999 to the 0.998 quantile raised ring recovery from 63% to 79% but produced
-about 29 false cycles per run. With step C8 added, recovery was 77% and false cycles fell to zero. On the held-out
-window, step C8 also removed the 3 false cycles per run of the preferred embodiment (ring recovery 88% → 81%).
+the threshold of step C4 from the 0.9999 to the 0.998 quantile raised ring recovery from 64% to 81% but produced
+about 26 false cycles per run. With step C8 added, recovery was 79% and false cycles fell to zero. On the held-out
+window, step C8 also removed the 3 false cycles per run of the preferred embodiment (ring recovery 92% → 91%).
+
+[016c] **Example 3c — unit of the logarithmic weighting.** With the logarithm taken of the value in whole US dollars,
+log(1 + v), wash pairs whose amounts came from the smallest quarter of real amounts were ranked with average
+precision 0.378. Taking it of the value in micro-dollars, log(1 + v/10^-6), raised this to 0.843 and the overall
+average precision from 0.956 to 0.963, with no change in memory or speed (5 repetitions). On the two further
+windows the smallest-quarter precision rose from 0.378 to 0.767 and from 0.734 to 0.924.
 
 [017] **Example 4 — throughput.** On one CPU core in interpreted Python with vectorised arithmetic, the
-apparatus processed 175,884 transfers per second (median 5.4 µs per transfer), about 8,900 times the
+apparatus processed 212,687 transfers per second (median 4.8 µs per transfer), about 10,800 times the
 rate at which the Ethereum network produced the monitored transfers.
+
+[018] **Example 5 — real labelled wash trades.** All 3,576,607 trades of the EtherDelta decentralised exchange
+(February 2017 to May 2020) were labelled with a published wash-trade detection method (Victor and Weintraud,
+Proc. The Web Conference 2021) that uses the full trade history with unbounded memory; the labelling reproduced
+the counts published by its authors (48 candidate trader sets; 10,951 wash trades between different accounts).
+Each trade was given to the invention as one transfer of the token from its seller to its buyer, valued in USD.
+Of 2,705,527 (account pair, token) keys, 75 contained a labelled wash trade. The invention, in 32 MiB, ranked them
+with average precision 0.716 (exact unbounded-memory computation of the same score: 0.724; Count-Min total volume:
+0.066; random ranking: 0.00003), and 18 of the 20 pairs at the top of its streaming report were labelled wash pairs.
 
 ## CLAIMS
 
@@ -296,20 +315,25 @@ We claim:
     greater width, whereby the collision noise of the arrays used for ranking is reduced without increasing the
     memory.
 
-12. The system of claim 3, wherein the memory further holds a further pair of unsigned and signed arrays keyed
+12. The system of claim 10, wherein the logarithm is taken of one plus the amount expressed in a unit smaller
+    than one hundredth of the smallest unit of the common currency, whereby every transfer receives a weight that
+    is large compared with the differences between the weights of small and large transfers, and wash trading
+    with small amounts is not hidden by collision noise from large amounts.
+
+13. The system of claim 3, wherein the memory further holds a further pair of unsigned and signed arrays keyed
     by the same pair key with hash functions independent of those of the first and second arrays, and the processor
     outputs a directed cycle only if, for every hop of the cycle, the directed-flow estimate read from the further
     pair, limited by flow conservation, also exceeds a threshold calibrated on randomly generated unobserved keys
     queried in the further pair.
 
-13. The system of claim 1, wherein the first and second arrays are held in on-chip memory of a field-programmable
+14. The system of claim 1, wherein the first and second arrays are held in on-chip memory of a field-programmable
     gate array or programmable network switch, and steps (a) to (d) run in its data path.
 
-14. A computer-implemented method for real-time detection of reciprocal, pass-through and circular value flows,
-    comprising the steps performed by the processor of any of claims 1 to 12.
+15. A computer-implemented method for real-time detection of reciprocal, pass-through and circular value flows,
+    comprising the steps performed by the processor of any of claims 1 to 13.
 
-15. A non-transitory computer-readable medium storing instructions which, when executed by a processor,
-    cause the processor to perform the method of claim 14.
+16. A non-transitory computer-readable medium storing instructions which, when executed by a processor,
+    cause the processor to perform the method of claim 15.
 
 ## ABSTRACT
 
@@ -322,6 +346,6 @@ Count-Sketch array tracks net volume, with the transfer direction as the sign. T
 the graph, by reading directed flows back from the sketches. Each flow is clipped by flow conservation and
 thresholded against noise calibrated on unobserved keys. Every score carries a self-computed error bound
 and an empirical p-value. Memory is independent of the number of accounts, and each transfer costs
-constant time. On real Ethereum data, the reference implementation processes 175,884 transfers per second in 32.4 MiB.
+constant time. On real Ethereum data, the reference implementation processes 212,687 transfers per second in 32.2 MiB.
 
 **Fig. 1 to accompany the abstract.**

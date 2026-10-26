@@ -1,0 +1,323 @@
+{
+  "data": {
+    "rows": 3576607,
+    "eth_token_trades": 3575235,
+    "kept": 3575235,
+    "traders": 323607,
+    "tokens": 6550,
+    "first_ts": 1486684605,
+    "last_ts": 1588598530,
+    "volume_usd": 2140945632.2291727,
+    "pairs": 2705527,
+    "two_way_pairs": 39932,
+    "labelled_pairs": 75,
+    "accounts": 1192728,
+    "labelled_accounts": 138
+  },
+  "reference": {
+    "self_trades": 58799,
+    "self_trade_usd": 64801288.26000823,
+    "distinct_scc": 5579,
+    "relevant_scc": 48,
+    "wash_trades": 10951,
+    "wash_usd": 11050437.286708517,
+    "wash_share_of_usd": 0.005322576591944631,
+    "wash_accounts": 90
+  },
+  "pairs": {
+    "BidirFlow wash score (ours)": {
+      "AP": 0.7156699839621696,
+      "AUC": 0.9595039153038629,
+      "P@k": 0.72,
+      "R@k": 0.72,
+      "k": 75,
+      "P@100": 0.57,
+      "P@1000": 0.063,
+      "AP_two_way_only": 0.7183630213604028
+    },
+    "Exact wash score (unbounded memory)": {
+      "AP": 0.7242147996600856,
+      "AUC": 0.998772818737867,
+      "P@k": 0.72,
+      "R@k": 0.72,
+      "k": 75,
+      "P@100": 0.57,
+      "P@1000": 0.064,
+      "AP_two_way_only": 0.7242147996600856
+    },
+    "BidirFlow matched volume R (ours)": {
+      "AP": 0.23874231611134686,
+      "AUC": 0.871436196243733,
+      "P@k": 0.36,
+      "R@k": 0.36,
+      "k": 75,
+      "P@100": 0.32,
+      "P@1000": 0.047,
+      "AP_two_way_only": 0.244864015731598
+    },
+    "Exact R (unbounded memory)": {
+      "AP": 0.25176212314450397,
+      "AUC": 0.9974430347806331,
+      "P@k": 0.37333333333333335,
+      "R@k": 0.37333333333333335,
+      "k": 75,
+      "P@100": 0.32,
+      "P@1000": 0.056,
+      "AP_two_way_only": 0.25176212314450397
+    },
+    "Count-Min total volume": {
+      "AP": 0.0656000890882139,
+      "AUC": 0.9030187833062029,
+      "P@k": 0.13333333333333333,
+      "R@k": 0.13333333333333333,
+      "k": 75,
+      "P@100": 0.1,
+      "P@1000": 0.038,
+      "AP_two_way_only": 0.21454402496821515
+    },
+    "Random": {
+      "AP": 3.2252916545457384e-05,
+      "AUC": 0.5350863762013396,
+      "P@k": 0.0,
+      "R@k": 0.0,
+      "k": 75,
+      "P@100": 0.0,
+      "P@1000": 0.0,
+      "AP_two_way_only": 0.00217793727294309
+    }
+  },
+  "accounts": {
+    "BidirFlow wash score (ours)": {
+      "AP": 0.16470867731016564,
+      "AUC": 0.937891786734778,
+      "P@k": 0.2536231884057971,
+      "R@k": 0.2536231884057971,
+      "k": 138,
+      "P@100": 0.31
+    },
+    "Exact wash score (unbounded memory)": {
+      "AP": 0.16974716180089822,
+      "AUC": 0.9826534587794608,
+      "P@k": 0.2463768115942029,
+      "R@k": 0.2463768115942029,
+      "k": 138,
+      "P@100": 0.31
+    },
+    "Random": {
+      "AP": 0.00012489883293410322,
+      "AUC": 0.5288377470007732,
+      "P@k": 0.0,
+      "R@k": 0.0,
+      "k": 138,
+      "P@100": 0.0
+    }
+  },
+  "online": {
+    "throughput_eps": 209603.47962243232,
+    "P@20": 0.9,
+    "top20": [
+      {
+        "a": "0x5d09ca5c7c47cc9f275ed1b929fec1f4ca1d25c3",
+        "b": "0x03042ecca8071b8e256ab320432fee357634ab14",
+        "token": "0xfd784da5c740c617aafb80399fa81b86e1da99a5",
+        "round_trips": 828.5,
+        "balance": 0.9860651843028776,
+        "R_usd": 404537.4578468804,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x60d6f73c7f89873af503f70e1e6cfb32f35f36bf",
+        "b": "0xb33433facc15cca17b7df156c124cfa9c55ca77a",
+        "token": "0x3a1237d38d0fb94513f85d61679cad7f38507242",
+        "round_trips": 523.5,
+        "balance": 0.9999887052713332,
+        "R_usd": 199103.21645773872,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0xdf8024e9a4009ad854064ba52c8232efb22bda1b",
+        "b": "0x982b646b390dd0fb688998c9ba85a48e1f3a6624",
+        "token": "0xc42209accc14029c1012fb5680d95fbd6036e2a0",
+        "round_trips": 524.0,
+        "balance": 0.9956889498250422,
+        "R_usd": 425919.06919504347,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0xcc31096fa323eca4fad534252384613154d881af",
+        "b": "0x48ff04d50833a63f5704a51cdb0a38b0c7e8d636",
+        "token": "0x3a1237d38d0fb94513f85d61679cad7f38507242",
+        "round_trips": 520.0,
+        "balance": 0.9956733868423406,
+        "R_usd": 56741.45020716476,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x4296a4b0c584a6a2d01c75eb2603a7891c6b5c36",
+        "b": "0xe69a334025f286478b6429eacd1857290455884d",
+        "token": "0x3a1237d38d0fb94513f85d61679cad7f38507242",
+        "round_trips": 497.5,
+        "balance": 0.9918076540673192,
+        "R_usd": 354778.1876482178,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x99e3f3475f6bf1faf8da3f1f42cde2c1b05bc998",
+        "b": "0xdd110dbd1cc1cb50ee51428a8b39625958e92c6a",
+        "token": "0x3a1237d38d0fb94513f85d61679cad7f38507242",
+        "round_trips": 464.5,
+        "balance": 0.993536965093971,
+        "R_usd": 40816.55656836986,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x03042ecca8071b8e256ab320432fee357634ab14",
+        "b": "0x06a79ee04dc23d006ae228b0ee890cb2d25b6ee8",
+        "token": "0xfd784da5c740c617aafb80399fa81b86e1da99a5",
+        "round_trips": 523.0,
+        "balance": 0.9523267829648011,
+        "R_usd": 129017.53392087275,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0xff0efb7753e904a3f57f0458b09949cac119a7d6",
+        "b": "0x9f7496ce6b9febea8c6f491cfed0a88db60e4c3f",
+        "token": "0x11f8dd7699147566cf193596083d45c8f592c4ba",
+        "round_trips": 464.0,
+        "balance": 0.9802826821417828,
+        "R_usd": 188727.45046543918,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x5d09ca5c7c47cc9f275ed1b929fec1f4ca1d25c3",
+        "b": "0xd24ebc32bd6645cc03fd45bf81446ac7e05acdb3",
+        "token": "0xfd784da5c740c617aafb80399fa81b86e1da99a5",
+        "round_trips": 401.0,
+        "balance": 0.9926649303072757,
+        "R_usd": 331321.57566804683,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": false
+      },
+      {
+        "a": "0xf1e65cd0b31fcb8713ac1902002b262d57c9da33",
+        "b": "0x57b00c981363c67b11e07eaa71364bf20e8025fe",
+        "token": "0x949bed886c739f1a3273629b3320db0c5024c719",
+        "round_trips": 385.5,
+        "balance": 0.9980172695853154,
+        "R_usd": 21466.006344255806,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0xa0b5f10dd703973742e9931758b71db1099ed4f1",
+        "b": "0xc4ceed8c75d5027c0f06b3b4eedd7f05dedeb9b8",
+        "token": "0x3a1237d38d0fb94513f85d61679cad7f38507242",
+        "round_trips": 373.0,
+        "balance": 0.9902009870435219,
+        "R_usd": 92968.49835668816,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x11a7a5eda6f2e60e21745aab1b50b02c98f2e484",
+        "b": "0x3d1749fb48be9f80617d01ff291a2859c6c6afff",
+        "token": "0x859a9c0b44cb7066d956a958b0b82e54c9e44b4b",
+        "round_trips": 411.0,
+        "balance": 0.9661463026441525,
+        "R_usd": 167339.2258400326,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x03042ecca8071b8e256ab320432fee357634ab14",
+        "b": "0xd24ebc32bd6645cc03fd45bf81446ac7e05acdb3",
+        "token": "0xfd784da5c740c617aafb80399fa81b86e1da99a5",
+        "round_trips": 415.0,
+        "balance": 0.9570731748148366,
+        "R_usd": 180139.54692413416,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": false
+      },
+      {
+        "a": "0xc850e565b91fcc3801765fae3d99af8a18654c23",
+        "b": "0x85c1f4c6ed0393120ae2ae008f2b75cb9551e736",
+        "token": "0x40caa728bb4bafa56f38a58623a12fbe6c90209d",
+        "round_trips": 412.0,
+        "balance": 0.9494733172064656,
+        "R_usd": 283202.4986551935,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x987f0c118b358ec6282b9646835ea80d4a7f1284",
+        "b": "0x373cda92ff6561ef452e909dabad20acb30226cc",
+        "token": "0x3a1237d38d0fb94513f85d61679cad7f38507242",
+        "round_trips": 329.0,
+        "balance": 0.9985239085861619,
+        "R_usd": 307042.48281020107,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x06ef85af9400ffa3241d1d7ad32406de171122b0",
+        "b": "0xa17da3c93c6ffd235d232234f4ac6e0d1d23ec0e",
+        "token": "0x3a1237d38d0fb94513f85d61679cad7f38507242",
+        "round_trips": 283.5,
+        "balance": 0.991455550627106,
+        "R_usd": 91218.4628882973,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x910454e2a42174af74012b6d7fc1e9ed29eaa7cf",
+        "b": "0xf44cd3781795edc449f7c362ec69889a7db0357c",
+        "token": "0x3a1237d38d0fb94513f85d61679cad7f38507242",
+        "round_trips": 256.5,
+        "balance": 0.9964578714397768,
+        "R_usd": 113650.43021560437,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x22fdc2d3386bee3ef7a137926f00e76d7fb6a2d4",
+        "b": "0xc105a30a7033ab5ab432b631a13be38953fc3835",
+        "token": "0x3a1237d38d0fb94513f85d61679cad7f38507242",
+        "round_trips": 230.5,
+        "balance": 0.9995302425109279,
+        "R_usd": 72644.49632858993,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x87ec77d3e9f63b770955f58b59f7dfe1061748b6",
+        "b": "0x62d699baaf9a9a92060e4c3e9d9e589d2f3dc41a",
+        "token": "0x62a56a4a2ef4d355d34d10fbf837e747504d38d4",
+        "round_trips": 279.5,
+        "balance": 0.9421730038117554,
+        "R_usd": 312938.2857954691,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      },
+      {
+        "a": "0x33f78ddcd17f4b84a06536456cf1b24139f7b9d4",
+        "b": "0x103d0e9290246916d4e183eba096d65e4f5a12d9",
+        "token": "0x3a1237d38d0fb94513f85d61679cad7f38507242",
+        "round_trips": 221.5,
+        "balance": 0.9945702738334983,
+        "R_usd": 28398.41006528796,
+        "p_value": 0.00012205541315757354,
+        "reference_wash": true
+      }
+    ],
+    "P@100": 0.57
+  },
+  "runtime_s": 113.63253164291382
+}

@@ -21,16 +21,29 @@ however large, score ≈ 0. Every score comes with a self-computed error bound a
 
 | | BidirFlow | exact (unbounded memory) | Count-Min volume | MIDAS-R |
 |---|---|---|---|---|
-| wash-pair AP (contracts excluded, 5 seeds) | **0.956** | 0.980 | 0.009 | 0.000 |
-| same, held-out 12 h window one week earlier (no tuning) | **0.892** | 0.929 | 0.010 | 0.000 |
-| online top-60 precision (original / held-out) | **0.930 / 0.907** | | | |
-| planted rings recovered (original / held-out) | **87% / 88%** | | | |
-| throughput | **176k transfers/s** (≈8,900× real time) | | | |
-| memory | **32.4 MiB, constant** | ≥18.7 MiB at 12 h, +23 B per transfer | | |
+| wash-pair AP (contracts excluded, 5 seeds) | **0.963** | 0.981 | 0.009 | 0.000 |
+| same, held-out 12 h window one week earlier (no tuning) | **0.901** | 0.929 | 0.010 | 0.000 |
+| same, pre-registered 12 h window four weeks earlier | **0.944** | 0.962 | 0.012 | 0.000 |
+| **real** EtherDelta wash pairs, labelled by a published detector (2.7 M pairs) | **0.716** | 0.724 | 0.066 | |
+| online top-60 precision (original / held-out / pre-registered) | **0.930 / 0.913 / 0.940** | | | |
+| planted rings recovered (original / held-out / pre-registered) | **88% / 92% / 97%** | | | |
+| AP, smallest quarter of amounts (original / held-out / pre-registered) | **0.79 / 0.69 / 0.88** | 0.99 / 0.92 / 0.94 | | |
+| throughput | **213k transfers/s** (≈10,800× real time) | | | |
+| memory | **32.2 MiB, constant** | ≥18.7 MiB at 12 h, +23 B per transfer | | |
 
-On the held-out window the cycle search also reported 3 cycles per run that do not exist; confirming every hop in
-a second, independently hashed sketch (`cycles(confirm="log")`, used by the dashboard) removes them at 81% ring
-recovery. [results/ablation.json](results/ablation.json) shows what each design choice is worth at equal memory, and
+**Real labels.** `experiments/etherdelta.py` ports the wash-trade labeller of Victor & Weintraud (WWW 2021) to Python,
+reproduces their published EtherDelta counts (48 trader sets, 10,951 wash trades, $11.05M besides self-trades) on all
+3.58 M trades from Zenodo record 4540223, and ranks the same trades with BidirFlow: AP 0.716 against 0.724 exact, and
+18 of the streaming detector's top 20 pairs are labelled wash pairs ([results/etherdelta](results/etherdelta)).
+
+**Pre-registration.** The configuration and pass criteria for the third window were committed in
+[docs/PREREGISTRATION_W3.md](docs/PREREGISTRATION_W3.md) before it was run; all five criteria were met
+([results/w3](results/w3)).
+
+On the held-out window the cycle search also reported about 3 cycles per run that do not exist; confirming every hop in
+a second, independently hashed sketch (`cycles(confirm="log")`, used by the dashboard) removes them at 91% ring
+recovery. [results/ablation.json](results/ablation.json) shows what each design choice is worth at equal memory, including
+the log-amount unit (micro-dollars: smallest-quarter AP 0.38 → 0.84), and
 [results/amlworld/amlworld.json](results/amlworld/amlworld.json) a negative result on IBM's AMLworld bank data
 (one-shot laundering, out of scope: even the exact score is near chance there).
 
@@ -130,7 +143,8 @@ bidirflow/
   inject.py      labelled wash pairs / rings with amounts drawn from the real distribution
   metrics.py     AP, ROC-AUC, P@k, R@k
 experiments/     fetch_data.py, run_benchmark.py, make_report.py,
-                 ablation.py (design choices), amlworld.py (external labelled data, IBM AMLworld)
+                 ablation.py (design choices), amlworld.py (external labelled data, IBM AMLworld),
+                 etherdelta.py (real wash-trade labels, port of the Victor & Weintraud pipeline; needs scipy)
 dashboard/       server.py (stdlib HTTP, /api/snapshot, /api/ask), index.html (vanilla JS), ask.py (terminal client)
 docs/            PATENT_DRAFT.md, PAPER.md, REVIEW3_PLAN.md
 docs/figures/    make_figures.py → filing/drawings.pdf + FIG1–4.png (B/W, A4), slides/*.png (colour)
