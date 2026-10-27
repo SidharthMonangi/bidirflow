@@ -1,0 +1,105 @@
+## ABSTRACT
+
+[001] Wash Trading, Round Tripping, Layering and Circular Trading all have a common characteristic that some portion of value is being sent out of and then returned to an account, via a short path of other accounts. Identifying this requires knowing the value moved in both directions for all pairs of accounts that they have transacted with in the past. This requires infinite memory and solutions like Count-Min heavy hitters (which require constant memory) simply identify the highest volume of pairs. This will cause large legitimate unidirectional flows to be highlighted.
+
+[002] This project proposes, constructs and evaluates BidirFlow, a constant memory solution for identifying bidirectional and circular flows. The solution uses the fact that 2 min(f, b) = (f + b) - |f - b|. The min(f, b) term can be found by taking the total volume (f + b) from the absolute value of the difference (|f - b|). Using a Count-Min Sketch we can find the total volume of a pair of accounts (with an unordered pair key). We use a Count-Sketch to find the difference (net flow) using the same unordered pair key but adding the sign of the transferred value. We can use the same method to find pass through behaviour by using the account as a key. We calculate the value of the balance ratio using logarithms to produce a wash score. Circular rings can be recovered from the sketches without storing the transaction graph. Each alert has a guaranteed error bound and p-value.
+
+[003] The system has real-time capabilities and has been implemented for Ethereum mainnet. It also has a web dashboard and query interface allowing any address, pair or transaction to be queried against the live sketches and exact recent history. With 849,118 real ERC-20 transfers, where some wash pairs and rings were added, BidirFlow identified wash trading pairs with an average precision of 0.96 compared to the exact unlimited memory solution with a precision of 0.98. The Count-Min heavy hitters and MIDAS-R anomaly detector had a maximum precision of 0.01. 88% of the rings could be recovered. With a holdout window and pre-registered window the precision was 0.90 and 0.94 compared to the exact precision of 0.93 and 0.96. With real wash trading from EtherDelta and IDEX exchanges, identified by running the published detector again, the precision reached 0.72 and 0.70, just 0.01 away from the exact score. The same settings can be applied to the Polygon chain. The solution can run for over 7.5 days on mainnet, using a constant memory usage of 32.5 MiB whilst the exact solution grew to 185 MiB. It can process approximately 210,000 transfers per second on a single processor core. The core of the solution has been implemented in Verilog and has been verified bitwise in simulation. It can run at 75 MHz on the lattice ECP5 FPGA. The approach cannot help with the data from IBM's AMLworld as money is only passed through once during laundering. This shows the solution only helps with scenarios where there are multiple round trips. The invention has been applied for as a patent in India.
+
+1.1 Background
+
+[004] There is little opportunity to analyse the data in digital payment systems as there is a huge amount of value being moved. The Unified Payments Interface in India, Card Networks, Securities Exchanges and Public Blockchains all process thousands of transfers per second. The systems processing this data (Payment Switches, Matching Engines, Blockchain Nodes) all have a constant memory budget and strict latency requirements which means any logic to monitor this data must be able to process each transfer in constant time.
+
+[005] There are several notable ways that value can be abused in finance. When two accounts controlled by the same party buy/sell an asset to create artificial volume or set a price this is known as wash trading. Round tripping is when money is sent out and returned, usually via a counterparty, to increase revenue or hide the source. Layering is when funds are passed through several mule accounts. Circular trading is when value flows in a circular manner through three or more accounts and returns to the original account. These techniques have been studied on public blockchains. Wash trading has been quantified on decentralised exchanges {[1]} and NFT markets {[2]} by scanning through the entire history to identify cycles with matching volumes.
+
+[006] All four techniques have the same property. Value is returning to the sender (bidirectional pair), passing through an account almost immediately (pass through) or returning after a few hops (cycle). To identify these exactly you need to know the total volume moved between each pair of accounts that they have ever transacted with. On a live stream this would be an infinite number of pairs. On the 12 hours of Ethereum data used in this project there were 849,118 transfers of just 5 tokens. This meant there were 409,411 unique pairs of accounts.
+
+[007] Ethereum provides an ideal testbed for this issue. Every ERC-20 token transfer is publicly logged as a log event containing sender, recipient and amount. These can be retrieved from any public JSON-RPC node in real time. No account or API key is required. The prices of the main assets are also published on chain via Chainlink oracles. If the solution can process this stream it can handle real, adversarial, high volume financial data.
+
+1.2 Motivations
+
+[008] There are four motivations for this project.
+
+[009] Regulators expect companies to identify market manipulation and laundering as it occurs. Any logic to do this must be able to run within the constant memory of the payment switch/node.
+
+[010] Frequency sketches such as Count-Min {[3]} can be used to reduce the memory usage. However heavy hitter solutions identify the highest volume pairs. Large legitimate unidirectional flows (salaries, merchant settlement, exchange withdrawals) will be highlighted. Anomalies can be identified in graph streams using solutions like MIDAS {[4]}, but this looks for sudden spikes and a patient wash trader will not create this.
+
+[011] Solutions to identify cycles exactly require the entire dynamic graph to be stored {[5]}. Flow analysis techniques such as FlowScope {[6]} are also offline.
+
+[012] Most work has been done on synthetic data. By using a public blockchain we can build and test our solution on real data at real speeds and report what is actually happening.
+
+1.3 Scope of Project
+
+[013] This project will design, implement and evaluate a constant memory solution to identify bidirectional, pass through and circular flows. The scope of this project includes:
+
+[014] A live feed of ERC-20 transfers of 5 major tokens (USDT, USDC, WETH, DAI, WBTC) on the Ethereum mainnet. The data can be recorded for consistent experimentation.
+
+[015] Identify bidirectional pairs (wash trading/round tripping), pass through accounts (layering) and directed cycles of three to five accounts (circular trading).
+
+[016] Constant memory. No matter how many accounts there are the memory usage will remain the same. Each transaction can be processed in constant time. Each alert will have a guaranteed error and significance level.
+
+[017] Live web dashboard. Ground truth can be added in replay mode. Can be benchmarked with an exact oracle.
+
+[018] Interactive query interface. Questions can be asked about a particular address, pair of addresses or transaction.
+
+[019] The invention has been protected with a patent application in India.
+
+[020] Proving a pattern is fraudulent (The system will provide leads for an analyst to investigate). Decoding cross token swaps on decentralised exchanges. Off chain bank data. Supervised machine learning classifiers.
+
+2.1 Literature Review
+
+[021] The literature can be broken down into four sections. Frequency sketches, graph stream summaries, anomaly detection in graph streams and cycle/flow detection for fraud. See Table 2.1 for the ten most relevant works.
+
+[022] The Count-Min Sketch {[3]} stores d rows of w counters. Each item is mapped to a counter in each row. The frequency is estimated as the minimum value. This will always be an underestimate and with high probability the overestimate will be no more than a fraction e/w of the total. The Count-Sketch {[7]} adds a random +/-. The median is taken so the estimate is unbiased. This means the error is bounded by the L2 norm rather than the total. Negative updates (signed) can be made. The AMS estimator {[8]} shows that the sum of the squares of a signed sketch will estimate the second moment of the data. These are all the building blocks of this project. None mention anything about the relationship between bidirectional pairs.
+
+[023] TCM {[9]} can be used to summarise a graph stream. Nodes are mapped to several small adjacency matrices. Edge and node queries can be performed in constant space. GSS {[10]} improves accuracy by using fingerprints in a bucket matrix. However this increases the memory usage based on the number of unique edges. Both can answer how much flowed from u to v. Neither define a reciprocity score or guarantee an error.
+
+[024] MIDAS {[4]} identifies micro clusters by using Count-Min and a chi square test. This can be done in constant time and memory per edge. MIDAS-R is a relational version which gives scores for the source and destination node. More recent work {[11]} identifies anomalous edges and dense sub graphs using higher order sketches. These methods give spikes and dense areas of data. This is the correct signal for denial of service or lockstep bots but not for a patient wash trader who will spread their roundtrips over hours.
+
+[025] Qiu et al {[5]} developed GraphS at Alibaba which can report constrained cycles in a large dynamic graph within 20ms. This uses an index of the entire graph. FlowScope {[6]} identifies dense multi hop laundering flows in a multipartite graph. This is an offline solution and can only identify up to a fixed number of hops. Victor and Weintraud {[1]} measured wash trading on Ethereum decentralised exchanges by identifying cycles with matching volumes in the entire history. von Wachter et al {[2]} did the same for NFT markets. Altman et al {[12]} published AMLworld which contains synthetic bank transactions with fully labelled laundering. This shows how rare labelled real data is.
+
+C001 Literature Review Summary
+
+2.2 Research Gap
+
+[026] From the literature review there are four issues.
+
+[027] They use constant memory but cannot identify large unidirectional flows.
+
+[028] A slow consistent wash trade will not produce any spikes. In the evaluation of this project MIDAS-R had an average precision of 0.00 for planted wash trades.
+
+[029] They use increasing memory for new accounts.
+
+[030] They require the full history and cannot raise an alert whilst the pattern is occurring.
+
+[031] There is no existing solution which can provide an estimate of the bidirectional matched volume for all pairs of accounts and accounts. It must use constant memory and have an error certificate for each alert. It must also identify cycles without storing the graph. No solution has been demonstrated on a live blockchain stream. This project solves this problem.
+
+2.3 Objectives
+
+[032] Design a constant memory data structure which can estimate the bidirectional matched volume of all pairs of accounts R = 2·min(f, b). This must have a provable error.
+
+[033] Extend this to find accounts (pass through volume) and identify circular rings of three to five accounts without storing the transaction graph.
+
+[034] Build a real-time solution to ingest, convert to USD, detect, filter using smart contracts and provide a web dashboard for Ethereum mainnet.
+
+[035] Evaluate the solution on real data. Compare against the exact unlimited memory solution and published baselines. This must be done at the same memory with planted ground truth.
+
+[036] Protect the invention with a patent application. Prepare a research paper.
+
+2.4 Problem Statement
+
+[037] Given a stream of transfers (u, v, a, x, t) where u is the sender, v is the recipient, a is the asset, x is the amount in USD and t is the time. Let f be the value sent from the account with the smaller identifier to the larger for an unordered pair {u, v} of an asset a. Let b be the value sent in the opposite direction. Let in(v) and out(v) be the total inflows/outflows for account v of asset a.
+
+[038] Design a data structure which uses a constant amount of memory (based on chosen parameters) and can process each transfer in constant time. At any point in time it should be able to return:
+
+[039] The pairs of accounts with the highest wash score. This is calculated using the bidirectional matched volume R = 2·min(f, b) and number of matched round trips.
+
+[040] The accounts with the highest pass through volume P = 2·min(in, out).
+
+[041] Directed cycles of length three to five where every edge has flow.
+
+[042] This should have a bound on the error in the estimates and empirical significance level for each item. The solution must be able to keep up with the live Ethereum stream on standard hardware. It must be evaluated on real data.
+
+2.5 Project Plan
+
+[043] This work was completed in nine stages throughout the semester. See Figure 2.1. The first few stages focused on creating a basic prototype using synthetic streams. The middle stages focussed on replacing this with the real data solution. The last stages were focused on evaluation, patent and review deliverables.

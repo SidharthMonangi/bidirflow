@@ -146,8 +146,13 @@ def merge(path):
     m = json.load(open(MAP, encoding="utf-8"))
     back = {v: k for k, v in m["tokens"].items()}
     raw = open(path, encoding="utf-8-sig").read()
-    # a tag counts only at the start of a line (the instructions above the paragraphs mention tags too)
-    found = re.findall(r"(?m)^[ \t]*\[([PC]\d{3})\][ \t]*(.*?)(?=\n[ \t]*\[[PC]\d{3}\]|\n[ \t]*##|\Z)", raw, re.S)
+    # one paragraph per line, tagged at the start of the line ([P001], or [001] and C001 as typed by hand);
+    # untagged lines (section titles, instructions) are ignored
+    found = []
+    for ln in raw.splitlines():
+        t = re.match(r"^\s*\[(?:(P|C)?(\d{3}))\]\s*(.*)$", ln) or re.match(r"^\s*(C)(\d{3})\s+(.*)$", ln)
+        if t and t.group(3).strip():
+            found.append(((t.group(1) or "P") + t.group(2), t.group(3)))
     lines = open(CONTENT, encoding="utf-8").read().split("\n")
     done, warnings = 0, []
     for tid, text in found:
@@ -155,9 +160,14 @@ def merge(path):
             warnings.append(f"{tid}: unknown tag, skipped")
             continue
         it = m["items"][tid]
-        new_body = from_tokens(" ".join(text.split()), back)
         old_line = lines[it["line"]]
         old_body = old_line[len(it["prefix"]):len(old_line) - len(it["suffix"]) if it["suffix"] else None]
+        text = " ".join(text.split())
+        # a reference written as plain text ("Table 2.1") becomes a live reference again
+        for tok in re.findall(r"\{(?:Figure|Table|Equation) [\w.]+\}", to_tokens(old_body, m["tokens"])):
+            if tok not in text and tok[1:-1] in text:
+                text = text.replace(tok[1:-1], tok, 1)
+        new_body = from_tokens(text, back)
         if not old_line.startswith(it["prefix"]) or (it["suffix"] and not old_line.endswith(it["suffix"])):
             warnings.append(f"{tid}: the report line has changed since the split, skipped")
             continue

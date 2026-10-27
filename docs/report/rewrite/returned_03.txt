@@ -1,0 +1,103 @@
+## 5.1.4 Sketch Only Recovery
+
+[C013] Batch Processing (Steps S1-S6)
+
+[C014] Sketch Only Recovery (Steps C1-C7)
+
+## 5.1.5 Ethereum Data Module
+
+[P083] This module (`ethereum.py`) uses a public JSON-RPC node, utilising retrying and batching functionality. It utilises eth_getLogs to retrieve Transfer events from the 5 token contracts. If the node restricts the response size, the block range is halved. The prices are calculated using the Chainlink ETH/USD and BTC/USD price aggregators using eth_call with latestRoundData(); stablecoins are worth $1. Transfers to and from the zero address are mints/burns and are ignored. This provides a live polling functionality, providing new ranges as they are finalised, a backfill function to save the data into a gzip CSV file containing meta information and a contract cache to store which addresses contain contract code. The contract cache utilises batching and atomic write to allow the dashboard and benchmark to utilise it.
+
+## 5.1.6 Baselines, Ground Truth & Design Decisions
+
+[P084] The four baseline approaches are implemented in `baselines.py`. These include the exact wash score, exact matched volumes with infinite memory (upper limit of any sketch), Count-Min heavy hitters on total pair volumes, dual Count-Min to estimate both directions individually and take a minimum and MIDAS-R {[4]}
+
+[P085] No real ground truth is available for the Ethereum data so it is injected using `inject.py`. For each run 60 wash pairs and 30 rings are injected into the stream. Wash pairs complete between 5 and 20 round trips with a maximum slippage of 3% on the return trip. Half of the wash pairs reuse an active real account to help disguise them. Rings have between 3 and 5 accounts with between 5 and 20 rounds. All values are taken from the real distribution of the amount of the same token to ensure injected transfers do not exceed those of normal transfers. All real pairs are considered negative. Any real round trippers will also be considered negative, making this a conservative test.
+
+[P086] A few design decisions were made based on testing with real data, as summarised below in {Table 5.1}.
+
+[C015] Design Decisions Based on Real Data
+
+## 5.1.7 Dashboard
+
+[P087] The dashboard module (`dashboard/`) is a simple Python HTTP server containing one HTML page. One thread is used to receive transfers, either live from the node (with a short backfill period) or from a recorded file. A second thread is used to create a snapshot of the top pairs, accounts and cycles every 3 seconds. It also retrieves the contract status of the displayed addresses and appends p-values. The dashboard page polls the snapshot every 2 seconds and displays some key metrics, a chart showing load per block and 3 tables with the top results. Addresses are linked to Etherscan with the option to hide smart contracts. Injections are also highlighted. As real wash trading is rare on any given day on the mainnet, `--inject` is used to create a known positive scenario during the demo. 3 wash pairs and 2 4-account rings are injected live into real blocks (random addresses, amounts taken from real transfers of the same token). These addresses are printed at startup and any questions relating to them will be answered using the injected ledger. The cycle search of the dashboard ensures all hops are confirmed in a second using a separate hashed sketch (see section 7.9).
+
+## 5.1.8 Query Engine
+
+[P088] The dashboard highlights the top alerts, however often an analyst will want to ask about one account. The query engine (`query.py`) accepts 4 types of input in one text box. Input can be a wallet address, 2 addresses, transaction hash or a natural language question e.g. "top 5 wash pairs in USDT >$1k" or "any rings?". Any addresses/transaction hashes will be identified due to their format. Any questions will be mapped to the pair, account and cycle rankings. Any tokens, minimum amounts and number of results will be extracted from the question.
+
+[P089] When an address is queried, the live sketches are used to get the decayed wash score, round trips, balance and p-value for each pair along with the pass through score for the account. The history module (`history.py`) is then used to get the exact transfers for that address. This is done via eth_getLogs filtered for the address from the last 7200 blocks (approx 24hrs) if in live mode or the recorded stream up to the current point in the replay if in replay mode. This is limited to only querying one address per question and does not impact the fixed memory design of the detector. The verdict is given according to the rules in {Table 5.2}. All answers will include reasons, counterparts, most recent transfers (linked to Etherscan) and a note about the flagged pattern being a lead.
+
+[C016] Query Verdict Rules
+
+[P090] Testing with live data resulted in 2 of these rules being altered. One example is a hot wallet on an exchange. This would initially be scored highly however the sketches showed it was part of a 5 account cycle with the lowest hop having a score of $0.00; requiring exact confirmation of both hops through the account, and a bottleneck of at least $1. This removed the false alarm. The huge inflow/outflow is now noted as expected for a service account, however the specific pairs are still scored.
+
+[P091] An optional assistant module (`assistant.py`) allows any language model to be used to answer natural language questions. The language model is provided with the checks the query engine performs (address, pair, transaction, top 3 and system status). The model is called with these and only uses the results to produce an answer. By default a free open model (Qwen 2.5, 7 billion parameters) is used locally via Ollama (OpenAI compatible chat interface). This means there is no cost, it can be used offline and no data is sent outside the machine. Any compatible hosted endpoint or Claude via Anthropic API can be set up. This is disabled by default however the system will still work completely without it.
+
+## 5.1.9 Hardware Sketch Core
+
+[P092] To ensure the approach was suitable for hardware as claimed in the patent, the update/query process for one Matched-Volume Sketch was written in Verilog (`hw/mvs_core.v`). A Count-Min array and Count-Sketch array with depth 5 and 32-bit counters are stored. Each row is stored in its own block of on chip RAM. One operation is performed per clock cycle. Updates increment one counter per row by the value. Queries return M̂, Î and R̂. The key is hashed in two pipeline stages. A multiply add shift hash is used on the folded 64-bit key as this only requires a few multipliers in hardware. All rows are read in parallel, incremented and written back. As the counter is read 2 clocks before the previous operations have written to it, the 2 prior values are forwarded. This means consecutive updates for the same key will be exact. The estimations are then calculated in 3 stages. First the minimum of the unsigned counters and then the median of the 5 signed counters. This was chosen as it is the middle ranked element once all 10 pairwise comparisons have been made. Using a series of compare and swap steps was too slow. A Python model (`hw/model.py`) was created to calculate the same integer arithmetic exactly. This produced the test vectors.
+
+[P093] A self transfer will not form a pair so will be ignored in the pair tier. This will be a self trade on the trade stream of an exchange so self transfers are also counted in a small additional sketch (0.3MiB) with its own candidates store. This will be reported in the query engine.
+
+## 5.2.1 Unit Tests
+
+[P094] 23 unit tests were written to test the core library and query engine. All passed.
+
+[C017] Unit Tests (tests/test_core.py)
+
+## 5.2.2 Integration & System Tests
+
+[P095] The system was tested end to end in 3 ways:
+
+[P096] The dashboard was run against the Ethereum mainnet. Around 24 transfers per second were received and each block range took between 1.8ms and 9ms to process. This highlighted the mint and burn issue which was then resolved.
+
+[P097] A 12hr recorded stream was played back with 40 wash pairs and 20 rings injected. After around 10hrs of data had been played back, all 13 top contract free pairs on the dashboard were injected wash trades. The top cycles were also injected rings.
+
+[P098] The full benchmark was run on the recorded data with 5 random seeds. This compared the system with the exact oracle and baselines (chapter 7).
+
+[P099] Questions were asked about a decentralised exchange pool, hot wallet on an exchange, current top lead and transaction hash from latest block. These were all answered with real data from the chain in 1-3 seconds. When in replay mode, a wash trader was injected and scored highly in under 50ms once the history index had been built.
+
+## 5.2.3 Issues in Base Version
+
+[P100] The project was started with a base prototype using synthetic data. Testing with exact calculations highlighted 4 issues that were causing the prototype to overstate its results. All were addressed in the final system.
+
+[C018] Issues in Base Prototype
+
+## CHAPTER 6 | PROJECT DEMO
+
+[P101] The system can be demonstrated in 2 ways using the same command line program. Both require Python, numpy, matplotlib and internet access.
+
+[P102] Connects to the Ethereum mainnet. Warms up by backfilling the latest blocks. Then processes the chain:
+
+[P103] Plays back a 12hr recorded stream. This has labelled wash pairs and rings injected so the audience can see the system identify known anomalies.
+
+[P104] Figure 6.1 shows the dashboard during playback. The top row shows the latest block, number of transfers processed, arrival rate of the chain, speed of the detector, fixed memory used and time to process last block. Underneath the load chart per block, the left table shows the top reciprocal pairs with wash score, round trips, balance, matched volume, percentage split and p-value. The right table shows the top pass through accounts. All rows in the pairs table have a label of 'planted’ meaning all top pairs are wash trades that have been injected. There are over 400,000 real pairs.
+
+[C019] Dashboard during Playback Showing Reciprocal Pairs and Pass Through Accounts
+
+[P105] Figure 6.2 shows the circular flows panel from the same run. The injected rings have a label. The unlabelled cycles are real circular flows that have been found on the Ethereum blockchain. This was confirmed in the benchmark using the full chain data. These are leads for an analyst.
+
+[C020] Circular Flows Recovered from Sketches (Dashboard)
+
+[P106] The Ask box at the top of the dashboard can be used to ask questions about the stream. Figure 6.3 shows an answer to one of the injected wash traders. This has been labelled as high risk with 12 round trips of USDT (Sent $38.74k, Returned $38.32k, 100% balanced) and a sketch of p < 0.001. The counterparties table is shown along with the live sketch of the account and most recent transfers. Clicking '?' next to any address in the dashboard will ask a question. Clicking a link such as `http://localhost:8765/?q=0x...` will show the answer. This can also be used from the terminal:
+
+[C021] Ask BidirFlow Answer to Injected Wash Trader (Playback)
+
+[P107] When run with `--inject` 3 wash pairs and 2 rings are injected into real blocks as they arrive. This means there will always be a known positive during the demo. Figure 6.4 shows an answer to one of the injected accounts after around half an hour. This has 25 round trips of USDC (100% balanced, sketch p < 0.001) and has been labelled as high risk and injected. This is alongside the real accounts from the same blocks.
+
+[C022] Ask BidirFlow (Live Mainnet) Showing Wash Pair Injected into Stream
+
+[P108] A typical demo would take around 10 minutes:
+
+[P109] Start in playback mode and explain the key metrics as the first blocks are processed.
+
+[P110] After a few hours of simulated time, show injected pairs appearing in the top of the pairs table and injected rings appearing in the cycles.
+
+[P111] Toggle 'hide smart contracts’ to see how decentralised exchange pools and routers dominate raw two way volume.
+
+[P112] Ask a question about an injected address. Ask a question about a real exchange wallet to show a high risk and low risk answer with reasons.
+
+[P113] Switch to live mode to show the system working on the real network at this time.
+
+[P114] Run the benchmark summary or open the generated report to show quantitative results.
