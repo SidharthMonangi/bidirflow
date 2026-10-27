@@ -240,9 +240,27 @@ def s_title(s):
     run("B.Tech · BCSE497J – Project-I", 18, MUTED)
     p0._p.append(etree.Element(qn("a:br")))
     run("BidirFlow: Real-Time, Fixed-Memory Detection of Wash Trading and Circular Money Flows", 26, NAVY)
+    # team box: template has two "<<Name>> (<<Reg.No>>)" lines and a "<<Guidename>>" line
+    box = next(sh for sh in s.shapes if sh.has_text_frame and "Team" in sh.text_frame.text)
+    paras = box.text_frame.paragraphs
+    name_ps = [p for p in paras if "<<Name" in p.text]
+    guide_p = next(p for p in paras if "Guidename" in p.text)
+    team = [("SIDHARTH MONANGI", "23BCE2209"), ("AKSHAY MUTHUKRISHNAN", "23BCE2246"), ("KUNAL BIJOY", "23BDS0292")]
+    while len(name_ps) < len(team):                     # add a line for the third member, same formatting
+        el = copy.deepcopy(name_ps[-1]._p)
+        name_ps[-1]._p.addnext(el)
+        name_ps = [p for p in box.text_frame.paragraphs if "<<Name" in p.text]
+    for p, (name, reg) in zip(name_ps, team):
+        runs = p.runs
+        runs[0].text = f"{name}  ({reg})"
+        for r in runs[1:]:
+            r._r.getparent().remove(r._r)
+    gr = guide_p.runs
+    gr[0].text = "Prof. Dr. Jafar Ali Ibrahim S, Associate Professor Grade 1"
+    for r in gr[1:]:
+        r._r.getparent().remove(r._r)
     notes(s, "Introduce the team and guide. One line: we detect money that comes back to where it started, "
-             "in real time and fixed memory, on live Ethereum data. Fill in names, register numbers and guide "
-             "(highlighted) before the review.")
+             "in real time and fixed memory, on live Ethereum data.")
 
 
 def s_aim(s, d):
