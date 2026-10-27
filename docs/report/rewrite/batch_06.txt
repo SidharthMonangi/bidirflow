@@ -1,0 +1,79 @@
+BATCH 6 OF 6 (1,775 words)
+
+Rewrite the text after each tag in your own words.
+- Keep every tag (P001, C001 and so on, in square brackets) at the start of its paragraph, and keep the paragraphs in this order.
+- Keep everything inside curly braces exactly as it is, for example {Figure 7.1}, {Table 3.2}, {[4]}, R_{c}, 10^{-6}.
+- Keep every number, name and technical term correct; change the wording, not the facts.
+- Lines starting with ## are section titles for context only; you can leave them out when sending back.
+- Do not merge or split paragraphs.
+
+
+## 7.11 External Validation on IBM AMLworld
+
+[P133] We ran BidirFlow on the HI-Small dataset of IBM’s AMLworld {[13]}, {[18]}. This is a synthetic but realistic bank transfer world containing 5,078,345 transfers between 515,088 accounts. There are 370 labelled laundering attempts across 8 patterns. All amounts were converted to US dollars and all currencies were treated as one asset. The task was to rank the accounts that received the laundered money and were passed on in the same laundering attempt (mules).
+
+[C034] Detection of mule accounts in AMLworld HI-Small (All Accounts)
+
+[P134] This was unsuccessful. Even the exact pass-through score which had unlimited memory only ranked mules slightly better than the rest (ROC-AUC 0.85). It also had precision similar to chance (average precision 0.009 vs random 0.002). The cycle search using just the sketch could not find any of the 19 labelled 3-5 account cycles. This is due to the type of crime. AMLworld has nearly all accounts receiving and spending money. A mule only passes on the laundered money once, meaning they will have little difference in their inflow/outflow. The labelled cycles all transfer money around the loop once, with only one transfer per hop. This is below the noise level of any hop-wise tests. BidirFlow is designed for multiple round trips which is what defines wash trading and circular trading. This shows that it cannot be used for single pass laundering in bank data. We would require per transaction methods, such as the graph neural networks trained on AMLworld. This also shows that the limitation of the method is the pattern not the data source, as in Section 7.10 the method closely matched the exact score on real-world wash trading.
+
+
+## 7.12 A Second Blockchain: Polygon
+
+[P135] So far all windows have been from the Ethereum mainnet. We ran the full benchmark again to ensure nothing in the design was specific to this blockchain. We used the same settings and ran the detector on 12 hours of data using the same 5 seeds on the Polygon PoS chain. There were 628,623 transfers in blocks 96,207,083 to 96,228,682. The amount of money transferred was USD 0.76 billion. Blocks are created every 2 seconds and the transfers are much smaller than on the mainnet. Therefore the distribution of amounts is very different. Contract checks were made against a public Polygon node {[15]}.
+
+[C035] Polygon PoS (12h, Same Settings) (5 Seeds, Contracts Excluded)
+
+[P136] Results were similar to the mainnet. 98% accuracy of the exact score, all rings were detected, and small amounts were detected well. One run reported one cycle that does not exist; the two-sketch hop check, which the dashboard uses, is designed to remove such cycles. 89 of the top 100 highest matched volume pairs involved a smart contract.
+
+
+## 7.13 Seven Days of Mainnet
+
+[P137] All tests so far have been run on 12 hour windows with no decay. The real system will run indefinitely. We ran the detector on 7.5 days of mainnet (blocks 26,188,596 to 26,242,595, 11.6 million transfers) using one detector with a 6 hour half life. This was run in chronological order as the dashboard does with live blocks. We added 30 new wash pairs and 10 new rings to each 12 hour file. After processing each file, the top 30 account to account pairs, and cycles (hop check with 2 sketches) were reported. The memory usage was also observed ({Figure 7.5}).
+
+[C036] 7.5 days of mainnet using one detector. Latest planted cases detected and old cases fade away. Memory usage
+
+[P138] On average 79% of the new wash pairs were detected in the top 30 (67%-90%). 85% of the new rings were detected. Pairs that had been planted 12 hours ago were almost all removed from the top 30 (only 2% remained). This means that the decay allows the detector to only look at current activity. The precision is less than the 12 hour benchmark (0.93) as we only get to read the results once at the end of each file. With a 6 hour half life, those pairs that stop trading early in the file will have faded. The memory usage of the detector ranged between 32.3 MiB and 32.8 MiB. The exact pairwise state increased steadily to 185 MiB. The throughput ranged between 264,000 and 305,000 transfers per second.
+
+
+## 7.14 Hardware Implementation
+
+[P139] The Verilog core provided in section 5.1.9 was tested in 2 ways. In simulation using ModelSim, 20,996 operations (976 queries) taken from real transfers were run at 1 operation per clock with no stalls. All queries matched perfectly with the Python model. To ensure this is actually testing the hazard logic, we can remove each of the forwards, this causes 128 and 102 incorrect queries. We then synthesised the core using Yosys and placed and routed using nextpnr onto a Lattice ECP5-85 FPGA with a row width of 2^{12} ({Table 7.10}).
+
+[C037] Sketch core (1 sketch, depth 5, width 2¹², 32-bit counters)
+
+[P140] The initial core only ran at 19 MHz. The median, absolute value and final subtraction were run in 1 clock. However, by selecting the median using rank, breaking down the hash multiplication into partial products and registering the block RAM output, we were able to increase the frequency to 78 MHz. The hardware implementation loses 0.011 average precision due to integer counters, log weights in 1/16 increments and cheaper hash. 1 sketch of width 2^{12} used 38% of the block RAM on this device. The full detector will require about 30MiB of counters. This is possible on larger FPGAs with UltraRAM or high bandwidth memory. To run on a board, we placed the core behind a serial (UART) interface. The host loads a batch of up to 2,048 operations. These are processed at 1 operation per clock and the amount of clocks counted. The results of the queries are returned (`hw/mvs_top.v` and `hw/host.py`). The full design was simulated using ModelSim. We used a test host to drive the serial line bit by bit. All operations (20,996) passed through in 11 batches, with 1 operation per clock. All 976 query results matched the model. The ULX3S board (ECP5-85F/45F) bitstream was produced using the open source flow. Timing constraints were met and ran at 75 MHz (77.8 and 80.2MHz post-routing). Pin files were also created for the Digilent Arty A7 and Basys 3 boards. A board was unavailable so the design has not been run.
+
+
+## 7.15 Discussion and Limitations
+
+[P141] The results confirm the main idea of the work. Using a pair of fixed size signed/unsigned sketches produces a wash score that detects money returning on a real high volume stream with accuracy close to exact computation. The main limitations are:
+
+[P142] Only 2 order book exchanges (EtherDelta and IDEX) were used for real-world wash trading labels. These were between 2017 and 2020 and contained 714 labelled pairs. These are the outputs of a detector not confirmed by court. Ring detection was only tested on planted rings. The method does not work on external labels for a different crime (AMLworld).
+
+[P143] The lowest quartile still had the worst performance (AP 0.69-0.88). Above this it was 0.87-0.96.
+
+[P144] About 3 false cycles were reported per run in the cycle tier of the held-out window. These are removed by using 2 sketches (loss of < 1 recall).
+
+[P145] The core was simulated and synthesised for 1 sketch with a small width. The board ready version with a serial test interface works in simulation. The ULX3S bitstream met timing constraints. However it has not been run on a board. The full detector requires a larger device.
+
+[P146] Only the top ranked addresses are checked for contracts. Some legitimate EOAs (such as market makers) will trade in both directions.
+
+[P147] The amount of errors seen are orders of magnitudes less than the guaranteed bound. This means the p-values carry the practical significance.
+
+
+## 7.16 Cost Analysis
+
+[P148] The system was developed and runs with no infrastructure costs. The only cost is the patent filing. The fees in {Table 7.11} are those for e-filing for natural persons, start-ups and educational institutions. These should be verified with the current Indian Patent Office schedule.
+
+[C038] Cost analysis
+
+
+## CHAPTER 8 | CONCLUSION
+
+[P149] This project aimed to detect wash trading, layering and circular flows in real-time using fixed memory on a live stream of transactions. The key insight is that the matched bidirectional volume (2·min(f,b)) can be expressed as total volume minus absolute net flow. This can be captured by using a Count-Min Sketch and Count-Sketch together using a common key, with the direction of the transfer as the sign. From this we developed a complete system. This included a pair tier, account tier with a wash score based on round trips and balancing, circular ring recovery using only sketches with flow conservation clipping and null calibration. Error bounds and p-values were provided for all alerts. A live connection to the Ethereum mainnet was provided. An interactive dashboard was created and a query interface which can check any address, pair or transaction against the exact on-chain history. Answers can optionally be provided by a free local language model.
+
+[P150] The system was evaluated on 12 hours of real Ethereum data. Wash trading was detected with an average precision of 0.96 compared to 0.98 exact. This improves upon Count-Min heavy hitters (0.01) and MIDAS-R (0.00). 88% of rings were recovered, with no false cycles. It processed over 200,000 transactions per second, with a constant memory usage of 32.2 MiB. Circular flows were detected on the chain. The held-out and pre-registered windows showed similar results. AP was 0.90 and 0.94 compared to 0.93 and 0.96. 92% and 97% of rings were recovered respectively. On real wash trading from EtherDelta and IDEX (labelled by a published detector) the score closely matched the exact score (AP 0.72 and 0.70 vs 0.72 and 0.71). The top alerts in live data were labelled wash pairs. The system worked unchanged on another chain (Polygon). It ran for 7.5 days of mainnet in constant memory. The core runs at 75 million updates per second as a synthesised FPGA design. Evaluation highlighted the limitations of the approach. Small manipulations were the worst case. Contract filtering was needed. It did not help with single pass laundering in banks. 4 flaws in the basic prototype were also rectified.
+
+[P151] The invention has been documented in an Indian patent specification, with 4 drawings. The outcome of the project was a patent application. A research paper will follow once the application has been filed.
+
+[P152] Naturally there are many extensions to this work. The hardware core could be run on an FPGA board with high bandwidth memory, or programmable network switch. It could be integrated with a bank or UPI payment switch. More labelled data could be evaluated such as NFT wash trading {[2]}. Decoding decentralised exchange swaps to detect round trips between different tokens. Longer runs across more chains. The sketches could be merged between sites as they are linear.

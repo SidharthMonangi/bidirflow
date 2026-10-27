@@ -21,7 +21,7 @@ from build_report import number_labels, parse  # noqa: E402
 CONTENT = os.path.join(HERE, "REPORT_CONTENT.md")
 OUT = os.path.join(HERE, "rewrite")
 MAP = os.path.join(OUT, "map.json")
-BATCH_WORDS = 2500
+BATCH_WORDS = 2000
 KIND = {"fig": "Figure", "tab": "Table", "eq": "Equation"}
 
 RULES = """Rewrite the text after each tag in your own words.
@@ -124,6 +124,12 @@ def split():
         mapping[tid] = {"line": i, "prefix": pre, "suffix": suf, "original": lines[i]}
     if cur:
         batches.append(cur)
+    # a short tail goes into the previous batch when the two still fit the limit
+    if len(batches) > 1:
+        tail, prev = (sum(len(t.split()) for _, t, _ in b) for b in batches[-1:] + batches[-2:-1])
+        if tail < 0.3 * target and tail + prev <= BATCH_WORDS:
+            last = batches.pop()
+            batches[-1] = batches[-1] + last
     for old in os.listdir(OUT):
         if old.startswith("batch_"):
             os.remove(os.path.join(OUT, old))

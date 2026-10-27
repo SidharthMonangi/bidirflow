@@ -1,4 +1,4 @@
-BATCH 5 OF 5 (2,015 words)
+BATCH 5 OF 6 (1,684 words)
 
 Rewrite the text after each tag in your own words.
 - Keep every tag (P001, C001 and so on, in square brackets) at the start of its paragraph, and keep the paragraphs in this order.
@@ -8,79 +8,59 @@ Rewrite the text after each tag in your own words.
 - Do not merge or split paragraphs.
 
 
+## 7.5 Detection of Wash Trading and Rings
+
+[P121] Our proposed wash score achieves a high average precision of 0.96. This is very close to the exact calculation with infinite memory (0.98). It achieves around 107x more precision than Count-Min heavy hitters (0.01). MIDAS-R performs poorly achieving a score of 0.00. This is due to it looking for sudden peaks in edges. The constant round-trip flows do not peak. The two lines showing just the matched volume (0.11 and 0.23) show how necessary the wash score is. Many high volume, legitimate pairs exist in real data. Due to this, only pairs with high frequency of round-trips and near perfect balance can be identified as wash trading.
+
+[C026] Average precision per method for wash trading pairs and rings
+
+[P122] The online detection system (reported on the dashboard) achieved a precision of 0.930 on the top 60 pairs. The cycle tier detected 88.0% of the inserted rings on average. During each run of the system we found 42 cycles that were not inserted. All of these were confirmed to exist in the full chain data. We did not detect any false cycles on this window. It is difficult to distinguish ring members from normal forwarders, such as deposit addresses on exchanges (account tier AP of 0.08 and 0.09). It is the closing of the cycle that separates them.
+
+
+## 7.6 Sensitivity to the Size of Manipulated Amounts
+
+[P123] {Table 7.3} and {Figure 7.3} show the results of inserting the wash pairs with limited amounts.
+
+[C027] Average precision per amount
+
+[P124] On infinite memory the score works equally well on all sizes of wash pairs achieving an AP of 0.99. On the sketch we achieve an AP of 0.94-0.96 on the top 75% of amounts (above 25%) and 0.79 on the lowest quarter. The lowest quarter of amounts had a low AP of 0.38 in the initial version of our system. This was because, with the log of the amount in dollars, a $2 transfer had a weight of about 1.1 against about 9 for a $10,000 transfer, so it disappeared in the collision noise. By measuring in micro-dollars (log(1 + USD / 10^{-6})) all weights are increased to above ~14 and the ratio decreases from ~8 to <2. This does not incur any memory or speed costs and increased the overall AP slightly (0.956 → 0.963). We also tried having a separate sketch tier for small transfers. This achieved a similar AP on the smallest amounts but reduced the AP on all other amounts. This required extra memory so was rejected. The unit was chosen on this window only. On the held-out window, the lowest quarter increased to 0.69 from 0.36 and on the pre-registered window it increased to 0.88. Whilst the smallest manipulations are still the hardest, they are no longer a weakness.
+
+[C028] Quality of detection per amount
+
+
+## 7.7 Memory
+
+[P125] {Figure 7.4} shows how much memory was used by our detection system compared to the exact method. After 12 hours the exact method requires at least 18.7MiB of memory for the per pair state (minimum 48 bytes per pair). It will continue to increase indefinitely at a rate of ~23 bytes per transaction. Whilst the exact state is still smaller than our sketch (32.2MiB) for this short window (only 5 tokens), it will quickly surpass our sketch once the number of transactions reaches ~1.5 million (21 hours). During the 7.5 day run (section 7.13) it was measured as 185MiB. This is over 5 times higher than our system, which had a constant memory usage of 32.3-32.8MiB. The exact method has no natural way of forgetting old activity whereas our sketch decays old activity at no cost. The benefit of our design is that it uses a bounded amount of memory for an infinite stream.
+
+[C029] Memory usage of exact per pair state vs constant memory BidirFlow
+
+
+## 7.8 Held-Out and Pre-Registered Validation
+
+[P126] All decisions made during the design were made on a single 12-hour window. To ensure they weren’t overfitting we re-ran the full benchmark with no changes to any of the settings on 2 additional windows ({Table 7.4}). The held-out window was taken a week previous and contained 849,115 transactions between blocks 26,188,596 and 26,192,195. This window had a total of USD 59.16 billion. The third window was taken 4 weeks previous and contained 665,759 transactions between blocks 26,037,396 and 26,040,995, carrying USD 46.64 billion. The configuration and 5 passing criteria were documented and committed to the repo (docs/PREREGISTRATION_W3.md). This ensured that no part of the system could be influenced by this window.
+
+[C030] 3 12-hour windows with same settings (5 seeds, no contracts)
+
+[P127] The sketch maintains ~97-98% of the exact score on all 3 windows. The exact score will vary between windows so lower scores indicate a harder window. On the held-out window the cycle tier reported ~3 extra cycles per run that were not present in the exact data. These were consistent between seeds so were due to collisions between real accounts. By confirming all hops in the independent hashed log value sketch they can be removed. This costs less than one percentage point of ring recovery (92.0% → 91.3%). We decided to report this separately after seeing the held-out result. It is used in the dashboard as a false alert incurs a higher cost to the analyst than missing a ring. All 5 pre-registration criteria were met on the third window. AP was within 0.018 of the exact score (criterion ≤ 0.06), online precision was 0.94 (≥0.85), 97% of rings (≥75%), no false cycles due to hop confirmation and AP was 0.88 on the smallest amounts (≥0.60).
+
+
+## 7.9 Ablation of Design Choices
+
+[P128] {Table 7.5} shows how the main design decisions affect performance at the same memory. This was run on the original window with 5 seeds.
+
+[C031] Ablation study on original window. 5 seeds, same memory
+
+[P129] All rows except the 5th use the log of the amounts in micro-dollars. There are 4 key takeaways. Firstly, the obvious solution to the Count-Min overestimation problem, the unbiased Count-Mean-Min estimator doesn’t help on real data. This actually slightly increases the offline AP but causes almost no rings to be found and a large loss in precision on the smallest amounts. This is due to the heavy tailed nature of the noise with a stream dominated by a few large keys. Secondly, there is a trade-off between recall and false cycles on the hop threshold. Using a 2nd independent hashed sketch removes this trade-off as the collision noise between the 2 sketches will be independent due to different hash functions. Thirdly, the biggest gain was changing the number representation. As the count and log value sketches store small numbers there is no loss using 32-bit counters. The memory this saves gives double the width and half the collision noise. Measuring just the width we can see the wash pair AP reaches the exact score at ~4x the original width. This means the difference is due to the memory setting and not the method. Finally, the unit of the log weighting is most important for the smallest amounts. Changing from dollars to micro-dollars caused an increase in AP of >2x on the smallest quarter (0.378 → 0.843). This incurs no cost elsewhere. This trend was also seen on the held-out window (0.378 → 0.767) and pre-registered window (0.734 → 0.924).
+
+
 ## 7.10 Real Labelled Wash Trades: EtherDelta and IDEX
 
-[C033] Ranking real wash pairs (average precision; precision in the top 100 in brackets)
+[P130] The main criticism of our evaluation was the inserted labels. Real wash trading has been labelled on public blockchains by Victor and Weintraud {[1]}. They labelled wash trading on 2 order book exchanges (EtherDelta and IDEX). However, only the raw trades were published {[17]}, not the labels. We took the labelling pipeline from the authors' published R and C++ code and ported it to Python. We ran it with the settings from the paper. For each token, groups of traders that form a strongly connected trade graph with ≥100 peeling layers are candidates. If all traders return to within 1% of the mean trade size they are labelled as wash trading. All 3,576,607 EtherDelta trades (Feb 2017 - May 2020) and all 5,344,149 IDEX trades (Oct 2017 - May 2020) were labelled, and the port reproduces the paper's published counts closely ({Table 7.6}).
 
-[P132] On both exchanges the wash score keeps 99% of the exact score's average precision, at base rates of 3 and 22 positives in 100,000 pairs. On EtherDelta only 75 pairs are positive, so a precision of 0.57 in the top 100 means that 57 of the 75 labelled pairs are there; on IDEX all of the top 100 are labelled wash pairs. The streaming detector, run once over each whole history at 245,230 and 322,994 trades per second, reported 18 labelled wash pairs among its top 20 on EtherDelta and 100 among its top 100 on IDEX. The other two have 401 and 415 round trips with 99% and 96% balance and share an account and a token, so they look like part of a three-account structure that the reference did not label, possibly because it requires the same set of traders to recur exactly; they are leads to investigate rather than clear false alarms. On accounts, the wash score reaches an average precision of 0.16 (EtherDelta) and 0.47 (IDEX), against 0.17 and 0.47 exact. This is the first evidence that the method finds real, independently labelled wash trading, and not only the patterns it was designed to plant.
+[C032] Replication of labelled data
 
+[P131] BidirFlow treated each trade as a single transfer of the token from the seller to the buyer at the price of ETH that day. The ETH part was ignored as this was payment and would cause all trades to appear as round trips. The keys are (pair, token) as in the paper. The labels were created using a different method, by other people. They were tuned using full history with infinite memory. BidirFlow was not tuned on this data. Self trades are wash trading by definition however these are not pairs. BidirFlow will count them in the self transfer sketch (section 5.1.9). The top 100 self trading accounts match perfectly (100%) with the exact top 100 for EtherDelta and 99% for IDEX. Of the (pair, token) keys 75/2,705,527 on EtherDelta and 639/2,921,625 on IDEX had a labelled wash trade between different accounts ({Table 7.7}).
 
-## 7.11 External Validation on IBM AMLworld
+[C033] Rankings for real-world wash pairs (average precision and precision in top 100 in brackets)
 
-[P133] As a second external test, on labels for a different crime, BidirFlow was run on the HI-Small dataset of IBM's AMLworld {[12]}, a synthetic but realistic bank-transfer world with 5,078,345 transfers between 515,088 accounts and 370 labelled laundering attempts in eight patterns. Amounts were converted to US dollars and all currencies were treated as one asset. The task was to rank the accounts that receive laundered money and pass it on within the same attempt (mules), which is what the pass-through tier measures.
-
-[C034] Mule-account detection on AMLworld HI-Small (all accounts)
-
-[P134] The result is negative, and informative. Even the exact pass-through score, with unbounded memory, ranks mules only slightly above the rest (ROC-AUC 0.85) and its precision stays near chance (average precision 0.009 against 0.002 for a random ranking), and the sketch-only cycle search recovered 0 of the 19 labelled cycles of three to five accounts. The reason is the shape of the crime. In AMLworld nearly every account both receives and spends money, and a mule passes laundered money on once, so its inflow and outflow look like anyone's; the labelled cycles also move money around the loop once, one transfer per hop, which is below the noise level of any per-hop test. BidirFlow is built for repeated round trips, the defining feature of wash trading and circular trading, and the experiment marks its scope: single-pass laundering in bank data needs per-transaction methods, such as the graph neural networks trained on AMLworld itself. The contrast with Section 7.10, where the same method matches the exact score on real wash trades, shows that the limit is the pattern, not the data source.
-
-
-## 7.12 A Second Blockchain: Polygon
-
-[P135] All windows so far come from Ethereum mainnet. To check that nothing in the design is specific to it, the full benchmark was run, again with no change of any setting, on 12 hours of the same five tokens on the Polygon PoS chain: 628,623 transfers in blocks 96,207,083 to 96,228,682, carrying USD 0.76 billion. Polygon produces a block every two seconds and its transfers are much smaller than on mainnet, so the amount distribution, and with it the planted amounts, is very different. Contract checks were made against Polygon's own node.
-
-[C035] Polygon PoS, 12 hours, same settings (5 seeds, contracts excluded)
-
-[P136] The results match those on mainnet: 98% of the exact score's accuracy, every planted ring recovered, and small amounts handled as well as large ones. One run reported one cycle that does not exist; the two-sketch hop check, which the dashboard uses, is designed to remove such cycles. As on mainnet, 89 of the 100 pairs with the largest matched volume involve a smart contract.
-
-
-## 7.13 Seven Days of Mainnet
-
-[P137] All tests so far were 12-hour windows with no decay. The live system, however, runs indefinitely with time decay. To test that mode, 7.5 days of mainnet (blocks 26,188,596 to 26,242,595: fourteen consecutive 12-hour files followed by window 1, 11.6 million transfers) were streamed in time order through a single detector with a half-life of six hours, as the dashboard does with live blocks. Into every 12-hour file, 30 new wash pairs and 10 new rings were planted. At the end of each file the detector reported its top 30 account-to-account pairs and its cycles (with the two-sketch hop check), and its memory was compared with the exact per-pair state ({Figure 7.5}).
-
-[C036] Seven and a half days of mainnet through one detector: detection of the newest planted cases, fading of older ones, and memory
-
-[P138] Over the fifteen files, on average 79% of the newly planted wash pairs were in the top 30 (between 67% and 90%) and 85% of the new rings were recovered. Pairs planted twelve hours earlier had almost all left the top 30 (2% remained), so the decay lets the detector follow current activity instead of accumulating history. Precision is lower than in the 12-hour benchmark (0.93) because the report is read once at the end of each file: with a six-hour half-life, pairs that stopped trading early in the file have already faded, as they should. The detector's memory stayed between 32.3 and 32.8 MiB, while the exact per-pair state grew steadily to 185 MiB, and throughput stayed between 264,000 and 305,000 transfers per second.
-
-
-## 7.14 Hardware Implementation
-
-[P139] The Verilog core of Section 5.1.9 was checked in two ways ({Table 7.10}). In simulation (ModelSim), 20,996 operations taken from real transfers, with 976 queries among them, were streamed at one per clock with no stalls, and every query result matched the Python model bit for bit. To show that this test actually exercises the hazard logic, it was repeated with each forwarding path removed: 128 and 102 query results were then wrong. The core was then synthesised with Yosys and placed and routed with nextpnr for a Lattice ECP5-85 FPGA at a row width of 2^{12}.
-
-[C037] Hardware sketch core (one sketch, depth 5, width 2¹², 32-bit counters)
-
-[P140] The first version of the core ran at only 19 MHz: the median network, the absolute value and the final subtraction were in one clock cycle. Selecting the median by rank, splitting the hash multiplication into partial products and registering the block-RAM output raised this to 78 MHz without changing any result. The hardware arithmetic, with integer counters, log weights in steps of 1/16 and the cheaper hash, loses 0.011 of average precision against the floating-point software. One sketch at width 2^{12} uses 38% of this device's block RAM; the full detector at the width used in software needs about 30 MiB of counters, which fits larger FPGAs with UltraRAM or high-bandwidth memory. For testing on a board, the core was placed behind a serial (UART) interface with on-chip buffers: the host loads a batch of up to 2,048 operations, the board runs it at one operation per clock, counts the clocks, and returns the query results (`hw/mvs_top.v`, `hw/host.py`). This complete board design was simulated in ModelSim with a test host that drives the serial line bit by bit: all 20,996 operations passed in 11 batches, each taking exactly one clock per operation, and all 976 query results matched the model. A bitstream for the ULX3S board (ECP5-85F and 45F) was generated with the open-source flow and meets timing at 75 MHz (77.8 and 80.2 MHz after routing); pin files and a build script for the Digilent Arty A7 and Basys 3 boards were also prepared. No board was available, so the design has not yet been run on hardware.
-
-
-## 7.15 Discussion and Limitations
-
-[P141] The results support the central claim: a fixed-size pair of signed and unsigned sketches, combined into a wash score, finds money that comes back on a real, high-volume stream, close to the accuracy of exact computation and far beyond volume-based and burst-based methods. The main limitations are:
-
-[P142] The only real wash-trading labels come from two order-book exchanges, EtherDelta and IDEX, between 2017 and 2020, with 714 labelled pairs; they are themselves the output of a detector, not court-confirmed cases. Ring detection has been tested only on planted rings. On external labels for a different crime (AMLworld), the method does not apply.
-
-[P143] The smallest quarter of amounts is still the hardest case (AP 0.69 to 0.88 across the three windows, against 0.89 to 0.96 above it).
-
-[P144] On the held-out window the cycle tier reported about 3 cycles per run that do not exist; the two-sketch check removes them at a cost of under one point of recall.
-
-[P145] The hardware core is simulated and synthesised for one sketch at a small width; a board-ready version with a serial test interface passes in simulation and its ULX3S bitstream meets timing, but it has not been run on a board, and the full detector needs a larger device.
-
-[P146] Contract status is looked up only for top-ranked addresses, and some legitimate EOAs (for example market makers) also trade both ways.
-
-[P147] Observed errors are orders of magnitude below the guaranteed bound, so the p-values carry the practical significance.
-
-
-## 7.16 Cost Analysis
-
-[P148] The system was built and runs at no infrastructure cost ({Table 7.11}). The only expense is the patent filing. The fees shown are the published e-filing fees for natural persons, start-ups and educational institutions, and should be checked against the current Indian Patent Office schedule before filing.
-
-[C038] Cost analysis
-
-
-## CHAPTER 8 | CONCLUSION
-
-[P149] This project set out to detect wash trading, layering and circular money flows in a live transaction stream, in real time and in fixed memory. Its key idea is that the matched two-way volume of a pair, 2·min(f, b), equals the total volume minus the magnitude of the net flow, so it can be tracked by a Count-Min Sketch and a Count-Sketch sharing one key, with the transfer direction as the sign. On this foundation the project built a complete system: a pair tier and an account tier with a wash score based on round trips and balance, sketch-only recovery of circular rings with flow-conservation clipping and null calibration, an error bound and p-value for every alert, a live connection to Ethereum mainnet, an interactive dashboard, and a query interface that checks any address, pair or transaction against exact on-chain history, with optional answers written by a free, locally run language model.
-
-[P150] Evaluated on twelve hours of real Ethereum data, the system found planted wash trades with an average precision of 0.96, against 0.98 for exact computation, 0.01 for Count-Min heavy hitters and 0.00 for MIDAS-R. It recovered 88% of planted rings without a single false cycle, processed more than 200,000 transfers per second in a constant 32.2 MiB, and found real circular flows on the chain. A held-out window and a pre-registered window gave the same picture (AP 0.90 and 0.94 against 0.93 and 0.96 exact, 92% and 97% of rings). On real wash trades from EtherDelta and IDEX, labelled by a published detector, it matched the exact score (AP 0.72 and 0.70 against 0.72 and 0.71), and its top live alerts were labelled wash pairs. It worked unchanged on a second chain, Polygon, and over 7.5 days of mainnet in constant memory, and its core runs as a synthesised FPGA design at 75 million updates per second. The evaluation also identified the limits of the approach (small manipulations as the hardest case, the need for contract filtering, and no benefit for single-pass bank laundering) and corrected four defects of the base prototype.
-
-[P151] The invention has been documented in an Indian patent specification with four drawings, and the outcome of the project is a patent application, to be followed by a research paper once the application is filed.
-
-[P152] Natural extensions are running the hardware core on an FPGA board with high-bandwidth memory, or in a programmable network switch; integration with a bank or UPI payment switch; evaluation on more labelled data, such as NFT wash trades {[2]}; decoding of decentralised-exchange swaps to catch round trips across different tokens; longer runs on more chains; and merging sketches across sites, which is possible because the sketches are linear.
+[P132] At base rates of 3 and 22 positives in 100,000 pairs, the wash score maintains 99% of the exact score’s average precision. On EtherDelta there are 75 positives so a precision of 0.57 gives 57 out of 75 labelled pairs in the top 100. All pairs in the top 100 on IDEX are labelled wash pairs. The stream detection gives 18 labelled wash pairs in the top 20 and 100 in the top 100 on EtherDelta and IDEX respectively. These were obtained by running the detector once over each entire history, at 245,230 and 322,994 trades per second. The remaining two have 401 and 415 round trips, with 99% and 96% balancing and the same account and token. They appear to be part of a three account structure which were not labelled in the reference. This could be because it requires exact same set of traders to appear. They are interesting candidates to investigate. For account pairs, the wash score gives 0.16 (EtherDelta) and 0.47 (IDEX) average precision, compared to exact scores of 0.17 and 0.47. This provides the first evidence that the method finds real, independently labelled wash trading.

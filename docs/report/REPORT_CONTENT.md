@@ -176,7 +176,7 @@ This should have a bound on the error in the estimates and empirical significanc
 
 This work was completed in nine stages throughout the semester. See @fig:gantt. The first few stages focused on creating a basic prototype using synthetic streams. The middle stages focussed on replacing this with the real data solution. The last stages were focused on evaluation, patent and review deliverables.
 
-![Timeline showing all planned work during the project, from July to October 2026.](docs/report/figures/gantt.png){#fig:gantt w=15.5}
+![Timeline showing all planned work during the project, from July to October 2026](docs/report/figures/gantt.png){#fig:gantt w=15.5}
 
 # CHAPTER 3 | TECHNICAL SPECIFICATION
 
@@ -225,7 +225,7 @@ The system benefits market integrity and fighting illicit financial flows. This 
 
 ### 3.3.1 Hardware Specification
 
-TABLE: Hardware used. {#tab:hw}
+TABLE: Hardware used {#tab:hw}
 | Component | Specification |
 | Processor | 12th Gen Intel Core i7-12700H, 14 cores / 20 threads (one core used by the detector) |
 | Memory | 16 GB RAM (the detector itself uses 32.2 MiB) |
@@ -234,7 +234,7 @@ TABLE: Hardware used. {#tab:hw}
 
 ### 3.3.2 Software Specification
 
-TABLE: Software used. {#tab:sw}
+TABLE: Software used {#tab:sw}
 | Layer | Software |
 | Operating system | Windows 11 Home (any OS with Python works) |
 | Language and libraries | Python 3.12, numpy 2.5, matplotlib 3.11 |
@@ -249,11 +249,11 @@ TABLE: Software used. {#tab:sw}
 
 @fig:arch shows the architecture of the system. It mirrors the patent drawing. The transfer records are received and passed through ingestion (101) and key/sign creation (102). Two fixed-sized memories are used; edge tier (103) and node tier (104). Edge tier uses account pair and token as the key, while node tier uses account and token. Each tier contains 3 pairs of counter arrays. One pair for each weighting of the transfer; USD value, count and log(1+value). A time decay component (105) can be used to give more weighting to more recent activity. Two bounded candidate storages (106 and 107) only store human readable labels for the most highly scored keys at any point. This ensures that there will never be any increase in memory usage. A significance component (108) provides an error-bound and p-value for each result. A cycle recovery component (109) finds cycles and the output interface (110) provides results on the dashboard.
 
-![BidirFlow architecture.](docs/figures/slides/fig1_system_architecture.png){#fig:arch w=11}
+![BidirFlow architecture](docs/figures/slides/fig1_system_architecture.png){#fig:arch w=11}
 
 @fig:sketch shows the core data structure, the Matched Volume Sketch. For each key, the key is hashed to produce one counter per row of unsigned array C. This sums the total volume. The signed array S also sums the net flow based on the direction of the transfer. The matched two-way volume can be calculated by combining the estimates.
 
-![Counter array for Matched Volume Sketch.](docs/figures/slides/fig2_sketch_layout.png){#fig:sketch w=13}
+![Counter array for Matched Volume Sketch](docs/figures/slides/fig2_sketch_layout.png){#fig:sketch w=13}
 
 ## 4.2 Design
 
@@ -261,29 +261,29 @@ TABLE: Software used. {#tab:sw}
 
 The context diagram (@fig:dfd0) shows there are 4 external entities. The Ethereum node provides transfer logs and contract code queries. Chainlink feeds provide USD pricing. The compliance analyst gets ranked alerts and filters out smart contracts. The researcher/examiner runs the replay and benchmark and gets the reports.
 
-![Data flow diagram (level 0 - context).](docs/report/figures/dfd_level0.png){#fig:dfd0 w=14}
+![Data flow diagram (level 0 - context)](docs/report/figures/dfd_level0.png){#fig:dfd0 w=14}
 
 @fig:dfd1 shows the level 1 diagram. There are 6 processes within the system. Ingestion (1.0) processes logs to get a USD row, and can back fill. Key/sign creation (2.0) and sketch array updates (3.0). Estimates are retrieved (4.0) and top keys are stored in candidate storages (D2). Cycle recovery (5.0) retrieves cycles from the top accounts by using directed retrieval from D1. The output (6.0) provides pairs, accounts and cycles. Any known contracts are filtered (D3).
 
-![Data flow diagram (level 1).](docs/report/figures/dfd_level1.png){#fig:dfd1 w=14}
+![Data flow diagram (level 1)](docs/report/figures/dfd_level1.png){#fig:dfd1 w=14}
 
 ### 4.2.2 Use Case Diagram
 
 @fig:usecase shows the main use cases. The compliance analyst can monitor the live stream, view reciprocal pairs, pass through accounts and cycles. Smart contracts can be hidden. Queries can be made about a specific address, pair or transaction. Optionally, a language model can provide the answers (defaults to free model run locally using Ollama). The researcher/examiner can retrieve past transfers and run a replay with injected ground truths, running the benchmark and creating reports. The Ethereum node is a system actor providing live and past data.
 
-![Use case diagram.](docs/report/figures/use_case.png){#fig:usecase w=14}
+![Use case diagram](docs/report/figures/use_case.png){#fig:usecase w=14}
 
 ### 4.2.3 Class Diagram
 
 @fig:class shows the main classes. CountMinSketch and CountSketch contain the counter arrays. _DecayClock provides the exponential decay. MatchedVolumeSketch makes use of one of each and a clock. BidirFlowDetector contains 6 Matched Volume Sketches (value, count and log value) for edge and node tiers and 2 CandidateStore objects. It provides the querying methods. RPC and ContractCache handle the connection to the Ethereum node. The dashboard server drives the detector.
 
-![Class diagram.](docs/report/figures/class_diagram.png){#fig:class w=15}
+![Class diagram](docs/report/figures/class_diagram.png){#fig:class w=15}
 
 ### 4.2.4 Sequence Diagram
 
 @fig:seq shows one cycle of the live process. For each new block, polling requests the block number and new transfer logs from the node. These are converted to a batch of arrays and passed to the detector. The detector will update all 6 sketches and pass the unique keys from the batch to the candidate storages. Independently, every 2-3 seconds, the snapshot loop requests the ranked pairs, accounts and cycles from the detector. The browser retrieves the JSON.
 
-![Live sequence diagram.](docs/report/figures/sequence_diagram.png){#fig:seq w=15}
+![Live sequence diagram](docs/report/figures/sequence_diagram.png){#fig:seq w=15}
 
 # CHAPTER 5 | METHODOLOGY AND TESTING
 

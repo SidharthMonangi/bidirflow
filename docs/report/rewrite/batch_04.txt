@@ -1,4 +1,4 @@
-BATCH 4 OF 5 (2,057 words)
+BATCH 4 OF 6 (1,693 words)
 
 Rewrite the text after each tag in your own words.
 - Keep every tag (P001, C001 and so on, in square brackets) at the start of its paragraph, and keep the paragraphs in this order.
@@ -8,85 +8,107 @@ Rewrite the text after each tag in your own words.
 - Do not merge or split paragraphs.
 
 
+## 5.1.9 Hardware Sketch Core
+
+[P092] To ensure the approach was suitable for hardware as claimed in the patent, the update/query process for one Matched-Volume Sketch was written in Verilog (`hw/mvs_core.v`). A Count-Min array and Count-Sketch array with depth 5 and 32-bit counters are stored. Each row is stored in its own block of on chip RAM. One operation is performed per clock cycle. Updates increment one counter per row by the value. Queries return M̂, Î and R̂. The key is hashed in two pipeline stages. A multiply add shift hash is used on the folded 64-bit key as this only requires a few multipliers in hardware. All rows are read in parallel, incremented and written back. As the counter is read 2 clocks before the previous operations have written to it, the 2 prior values are forwarded. This means consecutive updates for the same key will be exact. The estimations are then calculated in 3 stages. First the minimum of the unsigned counters and then the median of the 5 signed counters. This was chosen as it is the middle ranked element once all 10 pairwise comparisons have been made. Using a series of compare and swap steps was too slow. A Python model (`hw/model.py`) was created to calculate the same integer arithmetic exactly. This produced the test vectors.
+
+[P093] A self transfer will not form a pair so will be ignored in the pair tier. This will be a self trade on the trade stream of an exchange so self transfers are also counted in a small additional sketch (0.3MiB) with its own candidates store. This will be reported in the query engine.
+
+
+## 5.2.1 Unit Testing
+
+[P094] 23 unit tests were written to test the core library and query engine ({Table 5.3}). All passed.
+
+[C017] Unit Tests (tests/test_core.py)
+
+
+## 5.2.2 Integration and System Testing
+
+[P095] The system was tested end to end in 3 ways:
+
+[P096] The dashboard was run against the Ethereum mainnet. Around 24 transfers per second were received and each block range took between 1.8ms and 9ms to process. This highlighted the mint and burn issue which was then resolved.
+
+[P097] A 12hr recorded stream was played back with 40 wash pairs and 20 rings injected. After around 10hrs of data had been played back, all 13 top contract free pairs on the dashboard were injected wash trades. The top cycles were also injected rings.
+
+[P098] The full benchmark was run on the recorded data with 5 random seeds. This compared the system with the exact oracle and baselines (chapter 7).
+
+[P099] Questions were asked about a decentralised exchange pool, hot wallet on an exchange, current top lead and transaction hash from latest block. These were all answered with real data from the chain in 1-3 seconds. When in replay mode, a wash trader was injected and scored highly in under 50ms once the history index had been built.
+
+
+## 5.2.3 Defects Found in the Base Version
+
+[P100] The project was started with a base prototype using synthetic data. Testing with exact calculations highlighted 4 issues that were causing the prototype to overstate its results ({Table 5.4}). All were addressed in the final system.
+
+[C018] Issues in Base Prototype
+
+
+## CHAPTER 6 | PROJECT DEMONSTRATION
+
+[P101] The system can be demonstrated in 2 ways using the same command line program. Both require Python, numpy, matplotlib and internet access.
+
+[P102] Connects to the Ethereum mainnet. Warms up by backfilling the latest blocks. Then processes the chain:
+
+[P103] Plays back a 12hr recorded stream. This has labelled wash pairs and rings injected so the audience can see the system identify known anomalies.
+
+[P104] {Figure 6.1} shows the dashboard during playback. The top row shows the latest block, number of transfers processed, arrival rate of the chain, speed of the detector, fixed memory used and time to process last block. Underneath the load chart per block, the left table shows the top reciprocal pairs with wash score, round trips, balance, matched volume, percentage split and p-value. The right table shows the top pass through accounts. All rows in the pairs table have a label of 'planted’ meaning all top pairs are wash trades that have been injected. There are over 400,000 real pairs.
+
+[C019] Dashboard during Playback Showing Reciprocal Pairs and Pass Through Accounts
+
+[P105] {Figure 6.2} shows the circular flows panel from the same run. The injected rings have a label. The unlabelled cycles are real circular flows that have been found on the Ethereum blockchain. This was confirmed in the benchmark using the full chain data. These are leads for an analyst.
+
+[C020] Circular Flows Recovered from Sketches (Dashboard)
+
+[P106] The Ask box at the top of the dashboard can be used to ask questions about the stream. {Figure 6.3} shows an answer to one of the injected wash traders. This has been labelled as high risk with 12 round trips of USDT (Sent $38.74k, Returned $38.32k, 100% balanced) and a sketch p-value below 0.001. The counterparties table is shown along with the live sketch of the account and most recent transfers. Clicking '?' next to any address in the dashboard will ask a question. Clicking a link such as `http://localhost:8765/?q=0x...` will show the answer. This can also be used from the terminal:
+
+[C021] Ask BidirFlow Answer to Injected Wash Trader (Playback)
+
+[P107] When run with `--inject` 3 wash pairs and 2 rings are injected into real blocks as they arrive. This means there will always be a known positive during the demo. {Figure 6.4} shows an answer to one of the injected accounts after around half an hour. This has 25 round trips of USDC (100% balanced, sketch p < 0.001) and has been labelled as high risk and injected. This is alongside the real accounts from the same blocks.
+
+[C022] Ask BidirFlow (Live Mainnet) Showing Wash Pair Injected into Stream
+
+[P108] A typical demo would take around 10 minutes:
+
+[P109] Start in playback mode and explain the key metrics as the first blocks are processed.
+
+[P110] After a few hours of simulated time, show injected pairs appearing in the top of the pairs table and injected rings appearing in the cycles.
+
+[P111] Toggle 'hide smart contracts’ to see how decentralised exchange pools and routers dominate raw two way volume.
+
+[P112] Ask a question about an injected address. Ask a question about a real exchange wallet to show a high risk and low risk answer with reasons.
+
+[P113] Switch to live mode to show the system working on the real network at this time.
+
+[P114] Run the benchmark summary or open the generated report to show quantitative results.
+
+
 ## 7.1 Experimental Setup
 
-[P115] All experiments use a recorded slice of Ethereum mainnet: 849,118 ERC-20 transfers of USDT, USDC, WETH, DAI and WBTC in blocks 26,238,996 to 26,242,595 (about 12 hours), with mints and burns removed. The slice carries USD 60.98 billion and contains 409,411 distinct (account pair, token) keys and 283,641 distinct (account, token) keys. Prices are the Chainlink values at fetch time (ETH USD 2,505.98, BTC USD 84,394.92). Sketches use depth d = 5 and width 2^{16} unless stated. For detection, each of five random seeds plants 60 wash pairs and 30 rings, as described in Section 5.1.6. Comparisons are at equal memory: the proposed wash score uses a count sketch and a log-value sketch whose memory equals four 64-bit tables of width 2^{16} (in the final design they are stored as 32-bit counters at width 2^{17}, Section 7.9), the single-table Count-Min baselines use four times that width, and MIDAS-R is given 1.5 times the memory. Two further 12-hour windows serve as tests: one recorded a week earlier and never used while designing, and one recorded four weeks earlier whose configuration and pass criteria were committed to the repository before it was run (Section 7.8). Real labelled wash trades come from the EtherDelta exchange (Section 7.10). The evaluation can be reproduced exactly with the fetch, benchmark and report scripts in the repository.
+[P115] All experiments are run against a slice of Ethereum mainnet. This slice includes 849,118 ERC-20 transfers (USDT, USDC, WETH, DAI and WBTC) between blocks 26,238,996 and 26,242,595 (approximately 12 hours). Mints and burns have been removed. The slice contains a total of USD 60.98 billion in value. There are 409,411 unique (account pair, token) keys and 283,641 unique (account, token) keys. Prices at the time of fetching are based on Chainlink, these being USD 2,505.98 per ETH and USD 84,394.92 per BTC. The sketch has a depth of d = 5 and width of 2^{16}. The detection process involves 60 wash pairs and 30 rings inserted for each of the 5 random seeds. All comparisons are done keeping memory the same. Our proposed wash score uses count and log value sketches with memory of 4 tables of 64 bits each with width of 2^{16} (the final design stores them as 32-bit counters with width 2^{17}, see Section 7.9). The Count-Min versions are implemented using a single table of 4x the width. MIDAS-R is run with 1.5x memory. 2 additional 12-hour windows were tested. One was taken a week earlier and was never used during the design process. The other was taken 4 weeks earlier, and the configuration and passing criteria were set and committed to the repo before running (see section 7.8). Real labelled wash trades were taken from the EtherDelta and IDEX exchanges (Section 7.10). The evaluation can be reproduced exactly by running the fetch, benchmark and report scripts; token contracts, price feeds and block ranges of every dataset are listed in Appendix B.
 
 
 ## 7.2 Estimation Accuracy
 
-[P116] The first question is whether the sketch reproduces the exact matched volume of every pair on the real stream, before any anomaly is planted. {Table 7.1} and {Figure 7.1} show the error as the sketch width grows.
+[P116] The first thing to test is whether the sketch can accurately estimate the true matched volume of all pairs in the real stream. {Table 7.1} and {Figure 7.1} show how the estimate error depends on the width of the sketch.
 
-[C023] Estimation error versus sketch memory (real stream)
+[C023] Estimation error vs sketch memory. Real stream
 
-[P117] The error falls by a factor of four to six for every doubling of memory. At 5 MB the mean absolute error is about USD 1,000 on pairs that move up to tens of millions, and the median relative error on the 1,000 pairs with the largest matched volume is 0.13%. In every configuration, all estimates fall within the bound of {Equation 5.4}. The worst-case bound itself is loose, because it is driven by the total volume of the stream, so the empirical p-values are the practical measure of significance.
+[P117] As the memory increases the error reduces by 4-6x every time it is doubled. At 5MB the mean absolute error of the estimates for pairs with up to tens of millions of volume is around USD 1,000. The median relative error for the top 1,000 pairs by matched volume is 0.13%. All estimates for all configurations are within the bounds of {Equation 5.4}. The worst-case bound is loose due to the total volume of the stream. The empirical p-values are the real measure of significance.
 
-[C024] Estimation error versus memory, and sketch versus exact values on the real stream
+[C024] Estimation error vs memory. Sketch vs exact values on real stream
 
 
 ## 7.3 Throughput and Latency
 
-[P118] The complete online detector, with six sketches and both candidate stores, processed the stream at **212,687 transfers per second** on one processor core, in interpreted Python with vectorised numpy, with a median of 4.8 µs per transfer (p99 over batches 7.2 µs). Ethereum produced the monitored transfers at about 20 per second, so the detector has a real-time headroom of about **10,800 times**. The two other windows gave 217,902 and 227,582 transfers per second. On the live dashboard, processing one block range took between 2 and 9 ms. Memory was a constant 30.0 MiB of sketches plus 2.2 MiB of candidates.
+[P118] The full online detection system (6 sketches, 2 candidate storages) ran at throughput of 212,687 transactions per second on a single core. It was run in interpreted Python with vectorised numpy. The median processing time was 4.8 µs per transfer (p99 over batches 7.2 µs). Ethereum produced the monitored transfers at around 20 per second, which gives a real-time headroom of around 10,800 times. The 2 other windows ran at 217,902 and 227,582 transactions per second. The live dashboard processed a single batch of blocks in 2-9ms. The memory usage was constant 30.0MiB of sketches and 2.2MiB of candidates.
 
 
 ## 7.4 What Real Two-Way Flow Looks Like
 
-[P119] Only 2.59% of account pairs on the real stream have any flow in both directions, yet those pairs carry 64.2% of all volume. Checking the contract status of the top-ranked addresses showed that 90 of the 100 pairs with the largest matched volume involve a smart contract, and 58% of the top-100 pass-through accounts are contracts: decentralised-exchange pools, routers and trading bots, whose two-way flow is legitimate by design. Raw two-way volume is therefore dominated by infrastructure, and filtering known contracts is essential before an analyst looks at the results. Without contract filtering, every method, including the exact oracle, ranks planted wash pairs poorly (average precision below 0.05).
+[P119] Only 2.59% of account pairs in the real stream have any two-way flows. However, these pairs account for 64.2% of volume. When looking at the top addresses by contract status we can see that 90/100 pairs in the top matched volume have a smart contract in the pair. 58% of the top 100 pass through accounts are contracts representing decentralised exchange pools, routers and trading bots. These are designed to have two-way flows and so raw two-way volume is dominated by infrastructure. Filtering out known contracts is vital to the evaluation. All methods, including the exact oracle, perform badly on unfiltered data (average precision <0.05).
 
 
 ## 7.5 Detection of Wash Trading and Rings
 
-[P120] {Table 7.2} and {Figure 7.2} compare the methods on the planted wash pairs, with known contracts excluded. Average precision is given as mean ± standard deviation over the five seeds.
+[P120] {Table 7.2} and {Figure 7.2} show how the methods perform on detecting the inserted wash pairs. The average precision is reported (mean ± standard deviation).
 
-[C025] Detection of planted wash pairs (contracts excluded, 5 seeds)
-
-[P121] The proposed wash score reaches an average precision of 0.96, close to the 0.98 of the same score computed exactly with unbounded memory, and about 107 times that of Count-Min heavy hitters (0.01) at equal memory. MIDAS-R scores 0.00: it looks for bursts of edges, and steady round trips spread over hours never burst. The two rows for matched volume alone (0.11 for the sketch, 0.23 exact) show why the wash score is needed: on real data, many legitimate high-volume pairs have some two-way flow, and only the combination of repeated round trips and near-perfect balance separates wash trading from them.
-
-[C026] Average precision by method for wash-trading pairs and ring accounts
-
-[P122] The online system, which is what the dashboard reports, achieved a precision of 0.930 in its top 60 pairs. The cycle tier recovered 88.0% of the planted rings on average. In each run it also reported 42 cycles that had not been planted, and every one of them was confirmed to exist in the full chain data, so no false cycles were reported on this window. Ring members alone are hard to separate from ordinary forwarding accounts, such as exchange deposit addresses (account-tier AP 0.08 for the sketch and 0.09 exact); cycle closure is what separates them.
-
-
-## 7.6 Sensitivity to the Size of Manipulated Amounts
-
-[P123] {Table 7.3} and {Figure 7.3} repeat the experiment with planted amounts restricted to bands of the real amount distribution.
-
-[C027] Average precision by size of manipulated amounts
-
-[P124] With unbounded memory the score finds wash pairs equally well at every size (AP 0.99). The sketch reaches 0.94 to 0.96 for amounts above the 25th percentile and 0.79 for the smallest quarter, where planted transfers are worth a few dollars. In the first version of the system the smallest quarter reached only 0.38: with the logarithm taken of the amount in dollars, a $2 transfer had a weight of about 1.1 against about 9 for a $10,000 transfer, so it disappeared in the collision noise. Measuring the amount in micro-dollars (log(1 + USD / 10^{-6})) lifts every weight above about 14 and narrows that ratio from about 8 to under 2. This change costs no memory and no speed and raised the overall AP slightly (0.956 to 0.963). A separate sketch tier for small transfers was also tried: it reached a similar AP on the smallest amounts but lowered it on all other amounts and needed extra memory, so it was rejected. The unit was chosen on this window only; on the held-out window the smallest quarter rose from 0.36 to 0.69, and on the pre-registered window it reached 0.88. Small manipulations remain the hardest case, but no longer a weak point.
-
-[C028] Detection quality by size of manipulated amounts
-
-
-## 7.7 Memory
-
-[P125] {Figure 7.4} compares the fixed memory of the detector with the state an exact method must keep. After twelve hours the exact per-pair state needs at least 18.7 MiB (a lower bound of 48 bytes per pair) and grows by about 23 bytes per transfer without limit. On this short slice of five tokens the exact state is still smaller than the detector's 32.2 MiB, but at the measured growth rate it overtakes the sketch after about 1.5 million transfers (about 21 hours). Over the 7.5-day run of Section 7.13 it was measured at 185 MiB, more than five times the detector's memory, which stayed between 32.3 and 32.8 MiB. Exact state also has no natural way to forget old activity, while the sketch decays it at no cost. The advantage of the design is bounded memory on an unbounded stream, not smaller memory on a short window.
-
-[C029] Memory of exact per-pair state versus the fixed memory of BidirFlow
-
-
-## 7.8 Held-Out and Pre-Registered Validation
-
-[P126] All design decisions above were made on one 12-hour window. To check that they do not merely fit that window, the full benchmark was repeated, with no change of any setting, on two more windows ({Table 7.4}). The held-out window was recorded one week earlier: 849,115 transfers in blocks 26,188,596 to 26,192,195, carrying USD 59.16 billion. The third window was recorded four weeks earlier: 665,759 transfers in blocks 26,037,396 to 26,040,995, carrying USD 46.64 billion. For the third window the configuration and five pass criteria were written down and committed to the repository (docs/PREREGISTRATION_W3.md) before any part of the system was run on it, so it could not influence any choice.
-
-[C030] Three 12-hour windows, same settings (5 seeds, contracts excluded)
-
-[P127] The sketch keeps 97 to 98% of the exact score's accuracy on all three windows; the exact score itself varies between windows, so a lower value means a harder window, not a failure of the sketch. On the held-out window the cycle tier reported about 3 cycles per run that do not exist in the exact data, the same ones in every seed, so they come from collisions among real accounts rather than from the planted rings. Confirming every hop in the independently hashed log-value sketch removes them at a cost of less than one point of ring recovery (92.0% → 91.3%). Since this step was chosen after seeing the held-out result, it is reported separately; the dashboard uses it, because a false alarm costs an analyst more than a missed ring. All five pre-registered criteria were met on the third window: AP within 0.018 of exact (criterion: 0.06), online precision 0.94 (≥ 0.85), 97% of rings (≥ 75%), no false cycles with the hop check, and AP 0.88 on the smallest amounts (≥ 0.60).
-
-
-## 7.9 Ablation of Design Choices
-
-[P128] {Table 7.5} shows the effect of the main design choices at equal memory, on the original window with five seeds.
-
-[C031] Ablation on the original window (5 seeds, equal memory)
-
-[P129] All rows except the fifth measure log amounts in micro-dollars. Four lessons follow. First, the obvious fix for the Count-Min overestimate, the unbiased Count-Mean-Min estimator, does not help on real data: it slightly raises the offline AP but loses almost every ring and much of the small-amount accuracy, because its noise has heavy tails on a stream dominated by a few very large keys. Second, the per-hop threshold of the cycle search trades recall for false cycles, and a second, independently hashed sketch breaks that trade-off, because collision noise in two sketches with different hash functions is independent. Third, the largest gain comes from a change of number format: the count and log-value sketches hold small numbers, so 32-bit counters lose nothing, and the memory saved buys twice the width and half the collision noise. Measured over the width alone, the wash-pair AP reaches the exact score at about four times the original width, so the remaining gap is a memory setting rather than a limit of the method. Fourth, the unit of the log weighting matters most for small amounts: moving from dollars to micro-dollars more than doubles the AP on the smallest quarter (0.378 → 0.843) and costs nothing elsewhere. The same pattern holds on the held-out window (0.378 → 0.767) and the pre-registered window (0.734 → 0.924).
-
-
-## 7.10 Real Labelled Wash Trades: EtherDelta and IDEX
-
-[P130] Planted labels were the main criticism of the evaluation so far. Real wash trades on a public blockchain have been labelled by Victor and Weintraud {[1]} for the two order-book exchanges EtherDelta and IDEX, but only their raw trades were published, not the labels. Their labelling pipeline was therefore ported from the authors' published R and C++ code to Python and run with the paper's settings: per token, sets of traders that form a strongly connected trade graph in at least 100 peeling layers are candidates, and trades among them are labelled wash trades when every trader's position returns to within 1% of the mean trade size, in windows of one hour, one day and one week. On all 3,576,607 EtherDelta trades (February 2017 to May 2020) and all 5,344,149 IDEX trades (October 2017 to May 2020), the port reproduces the paper's published counts closely ({Table 7.6}).
-
-[C032] Reproduction of the published labels
-
-[P131] BidirFlow saw each trade as one transfer of the token from its seller to its buyer, valued at the day's ETH price; the ETH leg is the payment and was left out, since otherwise every trade would look like a round trip. Keys are (pair, token), as in the paper. The labels are therefore made by a different method, designed and tuned by other people on full history with unbounded memory, and BidirFlow was not tuned on this data. Self-trades are wash trades by definition but are not pairs; BidirFlow counts them in its self-transfer sketch (Section 5.1.9), whose top 100 self-trading accounts agree with the exact top 100 in 100% (EtherDelta) and 99% (IDEX) of cases. Of the (pair, token) keys, 75 of 2,705,527 on EtherDelta and 639 of 2,921,625 on IDEX contain a labelled wash trade between different accounts ({Table 7.7}).
+[C025] Detection of inserted wash pairs. 5 seeds, no contracts
