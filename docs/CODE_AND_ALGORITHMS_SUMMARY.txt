@@ -1,0 +1,179 @@
+BIDIRFLOW - SUMMARY OF THE CODE AND ALGORITHMS (for the Review 3 panel)
+=========================================================================
+
+ONE-LINE IDEA
+-------------
+Wash trading, round-tripping, layering and circular trading all share one sign: money that leaves
+an account comes back. BidirFlow detects this live, on Ethereum, in a FIXED 32 MB of memory, using
+one identity:
+
+        matched two-way money  =  2 x min(f, b)  =  (f + b) - |f - b|
+                                                   total     net flow
+
+  Example: A sends B Rs 100, B sends A Rs 90.  Total = 190, net = 10, matched = 190 - 10 = 180 = 2 x 90.
+           A one-way salary of Rs 1,00,000: total = net = 1,00,000, matched = 0  -> not suspicious.
+
+"Total" and "net" are both plain sums, so they can be kept in small fixed-size counter tables
+(sketches) instead of remembering every pair of accounts.
+
+
+PART A - ALGORITHMS
+===================
+
+A1. Keys and signs  (bidirflow/hashing.py)
+    - Every account -> 64-bit number (low 64 bits of its Ethereum address).
+    - Pair key = hash(unordered pair {u, v} + token), using the SplitMix64 mixing function,
+      so A->B and B->A give the SAME key.
+    - Direction becomes a sign: +1 if the sender has the smaller id, -1 otherwise.
+    - Account keys = hash(account + token); inflow +1, outflow -1.
+    - The token is part of the key, so swapping USDC for WETH is NOT counted as a round trip.
+
+A2. Count-Min Sketch  (bidirflow/sketches.py)  -> tracks TOTAL volume M = f + b
+    - A table of d rows x w counters (d = 5).
+    - Update: add the amount to one counter per row, chosen by that row's hash.
+    - Query: take the MINIMUM over the d rows (collisions only add, so the minimum is closest).
+    - Never underestimates; overestimates by at most e/w of the total, with high probability.
+
+A3. Count-Sketch  (bidirflow/sketches.py)  -> tracks NET flow I = f - b
+    - Same d x w table, but each row also has a random +1/-1 sign per key.
+    - Update: add  sign_r(k) x direction x amount.
+    - Query: take the MEDIAN over rows (signed collisions cancel out on average, so it is unbiased).
+
+A4. Matched-Volume Sketch (our core structure, the patent's main claim)
+    - One Count-Min + one Count-Sketch sharing the same key.
+    - Estimate:  R = max(0, M - |I|)  = matched two-way volume.
+    - Directions can be read back: f = (M + I)/2, b = (M - I)/2  (used for rings).
+    - Error bound: |R_est - R| <= e*||M||_1 / w  +  3*||I||_2 / sqrt(w), with >= 98% probability (d = 5).
+      ||I||_2 is estimated from the sketch itself (AMS estimator), so every alert states its own bound.
+
+A5. Time decay
+    - Each update is multiplied by e^(lambda t) and each read by e^(-lambda t): old activity fades
+      with a chosen half-life (1 hour on the dashboard). Costs nothing extra, memory never grows.
+
+A6. Null calibration (p-values)
+    - Query the sketch with random keys that never occurred -> that is the sketch's own noise.
+    - p-value of a score = how often noise alone is that large. "<0.001" = almost surely real.
+
+A7. Wash score
+    - Three sketches per tier, fed with: USD value, a count of 1, and log(1 + amount in micro-dollars).
+    - Round trips R_c  = matched count.   Balance rho = matched / total, on the LOG sketch.
+    - Score = R_c x rho^4  -> high only for MANY round trips where money comes back ALMOST FULLY.
+    - Why log + micro-dollars: huge "whale" transfers collide in the counters and would hide small
+      traders; the log (in micro-dollars) gives even a $2 transfer a weight of about 14 vs 9->1.1 before.
+      Smallest-amount accuracy went 0.38 -> 0.79 at no memory cost.
+    - Count and log sketches use 32-bit counters at twice the width, in the same memory.
+
+A8. Candidate stores (bounded top-K)
+    - Only the top K = 4,096 pairs / accounts keep readable labels (addresses).
+    - After each batch, new keys are scored and admitted above a threshold; when the store passes
+      1.5K it is re-scored and cut back to K. Memory stays fixed.
+
+A9. Pass-through (layering)
+    - Same Matched-Volume Sketch keyed by account: P = 2 x min(inflow, outflow).
+
+A10. Sketch-only cycle recovery (rings A->B->C->A)
+    C1 Take the top-N accounts per token (skip smart contracts).
+    C2 Read directed edge weights from the sketches (f or b by sign).
+    C3 Clip each edge by flow conservation: weight <= min(what i sent, what j received).
+    C4 Noise threshold = 0.9999 quantile of never-seen keys.
+    C5 Keep edges above it; drop two-way pairs (the pair tier handles them).
+    C6 Depth-first search for simple cycles of length 3-5 (with a step budget).
+    C7 Rank cycles by their weakest (bottleneck) USD flow.
+    + Hop check: confirm every hop in a second, independently hashed sketch -> removes false cycles.
+
+A11. Self-transfers: a small extra sketch (0.3 MB) counts account-to-itself trades (self-trades).
+
+A12. Query engine verdict rules (bidirflow/query.py)
+    - HIGH: >= 3 round trips with >= 90% returned and sketch p <= 0.01, or a confirmed cycle member.
+    - MEDIUM: weaker round trips, pass-through >= 80%, or repeated self-transfers.
+    - INFO: smart contract or busy service account (exchange wallet).
+    - LOW: money mostly one way.
+    Every answer is checked against that address's EXACT recent transfers from the chain.
+
+A13. Hardware version (hw/)
+    - Verilog core of one Matched-Volume Sketch: 5 rows in on-chip RAM, one operation per clock.
+    - Multiply-add-shift hash, parallel read-modify-write, forwarding of the 2 operations ahead
+      (so back-to-back updates of one key stay exact), median by ranking all 10 pairwise comparisons.
+    - Verified bit-for-bit in ModelSim; 75 MHz on a Lattice ECP5 FPGA = 75 million updates/s.
+      Simulated and synthesised; not yet run on a physical board.
+
+
+PART B - THE CODE, FILE BY FILE
+===============================
+
+Core library  (bidirflow/)
+  hashing.py     Address -> 64-bit id; pair/account keys (SplitMix64); direction signs.
+  sketches.py    CountMinSketch, CountSketch, decay clock, MatchedVolumeSketch, error bound, log weight.
+  detector.py    BidirFlowDetector: 6 sketches (value/count/log x edge/node tier), self-transfer sketch,
+                 candidate stores, wash score, pass-through, cycle recovery, p-values, memory stats.
+  ethereum.py    Public JSON-RPC client (retries, batching, node failover), reads ERC-20 Transfer logs
+                 (eth_getLogs), Chainlink prices (eth_call), contract detection (eth_getCode) + cache,
+                 live block poller, CSV recorder.
+  history.py     Exact recent transfers of one address (live: filtered eth_getLogs over ~24 h;
+                 replay: recorded stream) for verifying answers.
+  query.py       QueryEngine: understands an address, a pair, a tx hash or a plain question
+                 ("top 5 wash pairs in USDT over $1k"), applies the verdict rules, builds the answer.
+  assistant.py   Optional: a free local AI model (Qwen 2.5 via Ollama) phrases answers, using ONLY
+                 the query engine's checks as tools; flags any address it did not get from the checks.
+  inject.py      Plants known wash pairs and rings into real data, with real amount distributions
+                 (ground truth for testing, and known positive cases for the live demo).
+  baselines.py   Methods we compare against: exact computation (unlimited memory), Count-Min heavy
+                 hitters, dual Count-Min, MIDAS-R.
+  metrics.py     Average precision, ROC-AUC, precision/recall at k.
+
+Dashboard  (dashboard/)
+  server.py      Web server + live ingestion thread + snapshot thread; serves the page and the
+                 /api/snapshot and /api/ask endpoints. Live or replay mode, --inject for planted cases.
+  index.html     The dashboard page: key figures, load chart, pairs / pass-through / cycles tables,
+                 Ask box.
+  ask.py         Ask the dashboard from a terminal.
+
+Experiments  (experiments/)
+  fetch_data.py, fetch_days.py, fetch_chain.py   Record Ethereum / Polygon transfers to CSV.
+  run_benchmark.py   Main evaluation: accuracy vs exact, speed, real two-way flow, detection vs
+                     baselines (5 seeds), amount sensitivity, memory.
+  ablation.py        Effect of each design choice at equal memory.
+  etherdelta.py      Real labelled wash trades (EtherDelta, IDEX): our port of the published labeller,
+                     then BidirFlow vs exact.
+  amlworld.py        IBM AMLworld bank-laundering test (negative result, shows the scope).
+  long_run.py        7.5 days of mainnet through one decaying detector.
+  make_report.py, make_paper_figures.py   Result tables and figures.
+
+Hardware  (hw/)
+  mvs_core.v     The sketch core in Verilog.      model.py   Bit-exact Python model + test vectors.
+  tb_mvs_core.v  Core testbench.                  mvs_top.v, uart.v   Board design (serial link).
+  tb_mvs_top.v   Full board-design testbench.     host.py    PC program that tests a real board.
+  boards/        ULX3S (Lattice) and Arty / Basys 3 (Xilinx) pin files and build scripts.
+
+Tests  (tests/)   23 automated tests, all pass (key symmetry, exactness, error bound, decay,
+                  end-to-end detection, query verdicts, AI tool loop, self-trades).
+
+Documents  (docs/)   Report builder, slide builder, patent and paper figure scripts.
+Launchers          START_DEMO.bat (live), START_DEMO_OFFLINE.bat (replay, no internet).
+
+
+PART C - KEY RESULTS (say these numbers)
+========================================
+  Data: 849,118 real Ethereum transfers, 12 h, USD 61 billion, 5 tokens.
+  Wash-pair average precision: 0.963 ours vs 0.981 exact (unlimited memory) vs 0.009 Count-Min
+      heavy hitters vs 0.000 MIDAS-R  (equal memory).
+  Rings found: 88% (held-out 92%, pre-registered 97%), no false cycles with the hop check.
+  Speed: 212,687 transfers/s on one CPU core (~10,800x faster than Ethereum produces them).
+  Memory: fixed 32.2 MB; exact method grew to 185 MB in 7.5 days.
+  Real labelled wash trades: EtherDelta 0.716 / IDEX 0.702 vs exact 0.724 / 0.709.
+  Second chain (Polygon): 0.952 vs 0.971 exact.  FPGA: 75 million updates/s.
+  Limit: does not help for single-pass bank laundering (IBM AMLworld) - built for REPEATED round trips.
+
+
+PART D - LIKELY PANEL QUESTIONS (short answers)
+===============================================
+  Why not store every pair?   Memory grows forever (409,411 pairs in 12 h; 185 MB in a week).
+  What is a sketch?           A fixed table of counters; keys are hashed into it; collisions add a
+                              small, mathematically bounded error.
+  Why planted cases?          Ethereum has no labels, so we plant known ones using real amounts; we
+                              also tested on real labelled wash trades (EtherDelta, IDEX).
+  Why balance^4?              Punishes money that does not come back: 90% -> 0.66, 70% -> 0.24.
+  Why does MIDAS-R fail?      It detects bursts; a patient wash trader never bursts.
+  Is a flag proof of fraud?   No - a lead for an analyst, with evidence (transfers, p-value).
+  What is patented?           Total minus |net| with a signed + unsigned sketch on one key, the wash
+                              score, and sketch-only cycle recovery - in fixed memory with an error bound.
