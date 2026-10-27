@@ -17,7 +17,7 @@ module tb_mvs_core;
 
     mvs_core #(.W(`WBITS), .CW(32), .VW(16)) dut (
         .clk(clk), .rst(rst), .in_valid(in_valid), .in_op(in_op), .in_key(in_key), .in_sign(in_sign),
-        .in_val(in_val), .q_valid(q_valid), .q_m(q_m), .q_i(q_i), .q_r(q_r));
+        .in_val(in_val), .clr(1'b0), .clr_addr({`WBITS{1'b0}}), .q_valid(q_valid), .q_m(q_m), .q_i(q_i), .q_r(q_r));
 
     integer i, nq = 0, errors = 0, t0, t1;
     initial begin

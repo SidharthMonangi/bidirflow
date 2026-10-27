@@ -27,3 +27,44 @@ detector's rate. The full detector needs about 30 MiB of counters, more than thi
 sh hw/run.sh          # vectors -> ModelSim -> Yosys -> nextpnr
 python hw/model.py quality
 ```
+
+## Running it on a board
+
+`mvs_top.v` puts the core behind a USB serial link (UART, 1 Mbaud). The PC loads a batch of up to
+2,048 operations into on-chip memory, the board runs the whole batch at **one operation per clock at
+75 MHz**, counts the clocks it took, and sends the query results back. `host.py` streams the 20,996
+test operations from real transfers in 11 such batches and checks every result against the
+bit-exact model, and that each batch took exactly one clock per operation.
+
+| Board | FPGA | Files | Status |
+|---|---|---|---|
+| ULX3S 85F / 45F | Lattice ECP5 | `boards/ulx3s/` | bitstream built with the open-source flow; 77.8 / 80.2 MHz after routing (timing met at 75 MHz), 41 block RAMs, 30 multipliers |
+| Arty A7-35T, Basys 3 | Xilinx Artix-7 | `boards/xilinx/` | Vivado script and pin files; needs Vivado (free edition), not built here |
+| ULX3S 12F / 25F | Lattice ECP5 | — | too few multipliers (28; the hash stage needs 30) |
+
+Whole design (UART, buffers, core) simulated in ModelSim with a host testbench that speaks the same
+protocol bit by bit: all 20,996 operations in 11 batches, every batch exactly one clock per
+operation, 976 of 976 query results equal to the model (`tb_mvs_top.v`). The core alone still passes its
+own test unchanged (`tb_mvs_core.v`).
+
+**Steps once you have a board**
+
+1. Build the bitstream:
+   - ULX3S: `sh hw/boards/ulx3s/build.sh 85k` (or `45k`) → `hw/build/ulx3s/bidirflow_ulx3s_85k.bit`
+   - Arty / Basys 3: `vivado -mode batch -source hw/boards/xilinx/build.tcl -tclargs arty` (or `basys3`)
+2. Plug the board in by USB and program it:
+   - ULX3S: `openFPGALoader -b ulx3s hw/build/ulx3s/bidirflow_ulx3s_85k.bit` (from the OSS CAD Suite) or `fujprog`
+   - Arty / Basys 3: Vivado Hardware Manager → Open target → Program device
+3. Find the port and run the test:
+   ```sh
+   pip install pyserial
+   python hw/model.py vectors --w 10 --n 20000
+   python hw/host.py ports            # the board shows up as an FTDI USB-serial port, e.g. COM6
+   python hw/host.py test --port COM6
+   ```
+   Expected: `PASS: the board matches the bit-exact model at one operation per clock`.
+   `python hw/host.py test --port emu` runs the same script against a software copy of the board.
+
+LEDs: 0 heartbeat (about 1 Hz), 1 busy, 2 toggles on every received byte, 3 last batch lost no clock.
+The serial link (about 25,000 operations per second) only loads and reads the buffers; the sketch
+itself runs at the full clock inside each batch.

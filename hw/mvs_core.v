@@ -9,7 +9,7 @@
 // Query results appear on q_valid a fixed number of clocks after the query is presented.
 //
 // Pipeline: S0-S1 hash -> S2 block-RAM read -> S3 RAM output register -> S3b add and write back (updates) / capture (queries)
-//           -> S4 compare -> S5 rank -> S6 median and min -> out (|I| and R). A read that misses the write of the previous
+//           -> S3c register -> S4 compare -> S5 rank -> S6 median and min -> out (|I| and R). A read that misses the write of the previous
 // operation to the same counter is corrected by forwarding, so back-to-back updates to one key
 // are exact. Row hashes are multiply-add-shift on the folded 64-bit key (keys are already
 // SplitMix64 outputs): h = (A * (key_hi ^ key_lo) + B) mod 2^32, index = top W bits,
@@ -26,6 +26,8 @@ module mvs_core #(
     input  wire [63:0]          in_key,
     input  wire                 in_sign,      // 0 = +1 (forward / inflow), 1 = -1
     input  wire [VW-1:0]        in_val,
+    input  wire                 clr,          // zero the counters at clr_addr in every row (no operations in flight)
+    input  wire [W-1:0]         clr_addr,
     output reg                  q_valid,
     output reg  [CW-1:0]        q_m,          // total volume estimate (unsigned)
     output reg  signed [CW-1:0] q_i,          // net flow estimate (signed)
@@ -115,23 +117,36 @@ module mvs_core #(
             // delta for this row: +val into C; +-val into S by hash sign xor transfer sign
             wire [CW-1:0] dv = {{(CW-VW){1'b0}}, s2_val};
             mvs_bank #(.W(W), .CW(CW)) bc (
-                .clk(clk), .rd_v(s2_v), .rd_addr(s2_ic[r]), .is_upd(s2_v & ~s2_op), .delta(dv), .value(cap_c[r]));
+                .clk(clk), .rd_v(s2_v), .rd_addr(s2_ic[r]), .is_upd(s2_v & ~s2_op), .delta(dv), .value(cap_c[r]),
+                .clr(clr), .clr_addr(clr_addr));
             mvs_bank #(.W(W), .CW(CW)) bs (
                 .clk(clk), .rd_v(s2_v), .rd_addr(s2_is[r]), .is_upd(s2_v & ~s2_op),
-                .delta((s2_g[r] ^ s2_sg) ? (~dv + 1'b1) : dv), .value(cap_s[r]));
+                .delta((s2_g[r] ^ s2_sg) ? (~dv + 1'b1) : dv), .value(cap_s[r]), .clr(clr), .clr_addr(clr_addr));
         end
     endgenerate
 
     // ---------------- S4..S6: min of C, signed median of S, R = max(0, M - |I|)
+    // S3c: register the captured counters, so forwarding, add and negate are not in one clock
+    reg [CW-1:0] cs3c [0:D-1];
+    reg [CW-1:0] cc3c [0:D-1];
+    reg          g3c  [0:D-1];
+    reg s3c_v;
+    integer k5;
+    always @(posedge clk) begin
+        s3c_v <= s3b_v & s3b_op;
+        for (k5 = 0; k5 < D; k5 = k5 + 1) begin
+            cs3c[k5] <= cap_s[k5]; cc3c[k5] <= cap_c[k5]; g3c[k5] <= s3b_g[k5];
+        end
+    end
     // S4: signed values, all ten pairwise comparisons, first level of the min
     reg signed [CW-1:0] sv [0:D-1];
     reg [CW-1:0] c4 [0:D-1];
     reg s4_v;
     always @(posedge clk) begin
-        s4_v <= s3b_v & s3b_op;
+        s4_v <= s3c_v;
         for (k3 = 0; k3 < D; k3 = k3 + 1) begin
-            sv[k3] <= s3b_g[k3] ? -$signed(cap_s[k3]) : $signed(cap_s[k3]);
-            c4[k3] <= cap_c[k3];
+            sv[k3] <= g3c[k3] ? -$signed(cs3c[k3]) : $signed(cs3c[k3]);
+            c4[k3] <= cc3c[k3];
         end
     end
     // rank of element i = number of elements that sort before it (ties broken by index);
@@ -192,7 +207,9 @@ module mvs_bank #(parameter W = 12, parameter CW = 32) (
     input  wire [W-1:0]  rd_addr,
     input  wire          is_upd,
     input  wire [CW-1:0] delta,
-    output wire [CW-1:0] value
+    output wire [CW-1:0] value,
+    input  wire          clr,
+    input  wire [W-1:0]  clr_addr
 );
     reg [CW-1:0] mem [0:(1<<W)-1];
     integer n;
@@ -213,11 +230,12 @@ module mvs_bank #(parameter W = 12, parameter CW = 32) (
 
     always @(posedge clk) begin
         rd_q <= mem[rd_addr];                 // synchronous read (old data on a same-cycle write)
-        if (v4 & u4) mem[a4] <= nxt;
+        if (clr) mem[clr_addr] <= {CW{1'b0}};
+        else if (v4 & u4) mem[a4] <= nxt;
         rd_q2 <= rd_q;
         a3 <= rd_addr; u3 <= is_upd; v3 <= rd_v; d3 <= delta;
         a4 <= a3; u4 <= u3; v4 <= v3; d4 <= d3;
-        pv <= v4 & u4; pa <= a4; pd <= nxt;
+        pv <= v4 & u4 & ~clr; pa <= a4; pd <= nxt;
         ppv <= pv; ppa <= pa; ppd <= pd;
     end
 endmodule
