@@ -788,8 +788,14 @@ def fill_lists(document, b, pages):
         return pages.get(name, "000") if pages else "000"
 
     toc = document.tables[2]
+    # the blank line between the heading and the table costs the last contents row its place on page two
+    blank = toc._tbl.getprevious()
+    if blank is not None and blank.tag == qn("w:p") and not "".join(blank.itertext()).strip() \
+            and blank.find(".//" + qn("w:sectPr")) is None:
+        blank.getparent().remove(blank)
     rows = toc.rows
-    ex = {"abstract": rows[1], "chapter": rows[2], "section": rows[3], "subsection": rows[14], "appendix": rows[37]}
+    # the template's sample appendix row has other column widths, so appendices reuse the chapter row
+    ex = {"abstract": rows[1], "chapter": rows[2], "section": rows[3], "subsection": rows[14], "appendix": rows[2]}
     ex = {k: copy.deepcopy(v._tr) for k, v in ex.items()}
     ref_run = rows[3].cells[1].paragraphs[0].runs[0]
     ref_run = copy.deepcopy(ref_run._r)

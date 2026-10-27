@@ -164,9 +164,11 @@ def merge(path):
         old_body = old_line[len(it["prefix"]):len(old_line) - len(it["suffix"]) if it["suffix"] else None]
         text = " ".join(text.split())
         # a reference written as plain text ("Table 2.1") becomes a live reference again
-        for tok in re.findall(r"\{(?:Figure|Table|Equation) [\w.]+\}", to_tokens(old_body, m["tokens"])):
+        for tok in re.findall(r"\{(?:Figure|Table|Equation) [\w.]+\}|\{\[\d+\]\}", to_tokens(old_body, m["tokens"])):
             if tok not in text and tok[1:-1] in text:
                 text = text.replace(tok[1:-1], tok, 1)
+        if tid.startswith("C"):
+            text = text.rstrip(". ")                       # captions carry no closing full stop
         new_body = from_tokens(text, back)
         if not old_line.startswith(it["prefix"]) or (it["suffix"] and not old_line.endswith(it["suffix"])):
             warnings.append(f"{tid}: the report line has changed since the split, skipped")

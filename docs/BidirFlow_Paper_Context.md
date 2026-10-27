@@ -370,6 +370,14 @@ Built and run at zero infrastructure cost (existing laptop, open-source software
 [11] V. von Wachter, J. R. Jensen, F. Regner, and O. Ross, "NFT wash trading: Quantifying suspicious behaviour in NFT markets," arXiv:2202.03866, 2022.
 [12] E. Altman, J. Blanuša, L. von Niederhäusern, B. Egressy, A. Anghel, and K. Atasu, "Realistic synthetic financial transactions for anti-money laundering models," in *Proc. NeurIPS Datasets and Benchmarks Track*, 2023.
 
+Data sources (cite where the data is used):
+[13] F. Victor and A. M. Weintraud, "Detecting and quantifying wash trading on decentralized cryptocurrency exchanges" [Dataset: EtherDelta and IDEX trades], Zenodo, version 1.0, Feb. 2021, doi: 10.5281/zenodo.4540223.
+[14] E. Altman et al., "IBM Transactions for Anti Money Laundering (AML)" [Dataset], Kaggle, 2023. Available: https://www.kaggle.com/datasets/ealtman2019/ibm-transactions-for-anti-money-laundering-aml
+[15] F. Vogelsteller and V. Buterin, "ERC-20: Token Standard," Ethereum Improvement Proposal 20, Nov. 2015. Available: https://eips.ethereum.org/EIPS/eip-20
+[16] Ethereum Foundation, "JSON-RPC API," ethereum.org developer documentation. Available: https://ethereum.org/en/developers/docs/apis/json-rpc/
+[17] Allnodes, "PublicNode: free public RPC endpoints (Ethereum mainnet and Polygon PoS)." Available: https://www.publicnode.com/ (endpoints used: https://ethereum-rpc.publicnode.com and https://polygon-bor-rpc.publicnode.com)
+[18] Chainlink, "Price Feed Contract Addresses," Chainlink Data Feeds documentation. Available: https://docs.chain.link/data-feeds/price-feeds/addresses (ETH/USD 0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419, BTC/USD 0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c on Ethereum mainnet)
+
 Do not add references beyond these unless the authors supply them; if the template needs more related work, mark `[citation needed]` for the authors to fill.
 
 ---
