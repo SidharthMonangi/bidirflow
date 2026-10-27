@@ -653,7 +653,7 @@ The initial core only ran at 19 MHz. The median, absolute value and final subtra
 The results confirm the main idea of the work. Using a pair of fixed size signed/unsigned sketches produces a wash score that detects money returning on a real high volume stream with accuracy close to exact computation. The main limitations are:
 
 - **Few real labels.** Only 2 order book exchanges (EtherDelta and IDEX) were used for real-world wash trading labels. These were between 2017 and 2020 and contained 714 labelled pairs. These are the outputs of a detector not confirmed by court. Ring detection was only tested on planted rings. The method does not work on external labels for a different crime (AMLworld).
-- **Small manipulations.** The lowest quartile still had the worst performance (AP 0.69-0.88). Above this it was 0.89-0.96.
+- **Small manipulations.** The lowest quartile still had the worst performance (AP 0.69-0.88). Above this it was 0.87-0.96.
 - **Rare false cycles.** About 3 false cycles were reported per run in the cycle tier of the held-out window. These are removed by using 2 sketches (loss of < 1 recall).
 - **Hardware.** The core was simulated and synthesised for 1 sketch with a small width. The board ready version with a serial test interface works in simulation. The ULX3S bitstream met timing constraints. However it has not been run on a board. The full detector requires a larger device.
 - **Contract information.** Only the top ranked addresses are checked for contracts. Some legitimate EOAs (such as market makers) will trade in both directions.

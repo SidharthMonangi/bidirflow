@@ -388,7 +388,7 @@ Do not add references beyond these unless the authors supply them; if the templa
 - **Few real labels:** real wash-trading labels come from two order-book exchanges (EtherDelta, IDEX), 2017–2020, 714 labelled pairs, produced by a published detector, not court-confirmed cases.
 - **Rings** have been tested only on planted rings.
 - **Bank laundering** (AMLworld, single-pass mules): the method does not apply.
-- **Small manipulations** remain the hardest case (smallest-quarter AP 0.69–0.88 across windows vs 0.89–0.96 above it).
+- **Small manipulations** remain the hardest case (smallest-quarter AP 0.69–0.88 across windows vs 0.87–0.96 above it).
 - **Rare false cycles** without the hop check (≈3 per run on W2); the hop check removes them at < 1 point of recall.
 - **Hardware** simulated and synthesised for one sketch at small width; not run on a board; full detector needs a larger device.
 - **Contract information** is looked up only for top-ranked addresses; some legitimate externally owned accounts (e.g. market makers) also trade both ways.
