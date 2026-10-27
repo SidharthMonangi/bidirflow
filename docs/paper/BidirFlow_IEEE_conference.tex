@@ -96,7 +96,7 @@ Transfers $(u,v,a,x,t)$ arrive one at a time: sender $u$, receiver $v$, asset $a
 Fig.~\ref{fig:arch} shows the architecture: each transfer is mapped to keys and a sign and written to two tiers of fixed-size counter arrays, which are the only state that the candidate stores, the significance unit and the cycle-recovery unit read.
 
 \begin{figure}[tb]
-\centerline{\includegraphics[width=0.80\columnwidth]{fig1_system_architecture.png}}
+\centerline{\includegraphics{fig_arch.pdf}}
 \caption{BidirFlow architecture. Transfers are converted to keys and a sign (102) and written to the edge tier (103) and node tier (104), each holding value, count and log-value sketches; candidate stores (106, 107), the significance unit (108) and cycle recovery (109) read only these fixed-size arrays.}
 \label{fig:arch}
 \end{figure}
@@ -118,7 +118,7 @@ which turns a minimum, which cannot be sketched, into a sum and an absolute diff
 The directions can be read back as $\hat f=(\hat M+\hat I)/2$ and $\hat b=(\hat M-\hat I)/2$, which the cycle tier uses.
 
 \begin{figure}[tb]
-\centerline{\includegraphics[width=0.92\columnwidth]{fig2_sketch_layout.png}}
+\centerline{\includegraphics{fig_mvs.pdf}}
 \caption{Counter-array layout of one Matched-Volume Sketch: a key is hashed to one cell per row of the unsigned Count-Min array $C$ (203, total volume $M$) and of the signed Count-Sketch array $S$ (204, net flow $I$); the estimator (205) implements \eqref{eq:cm}--\eqref{eq:rhat}.}
 \label{fig:layout}
 \end{figure}
@@ -162,7 +162,7 @@ Rings such as A$\to$B$\to$C$\to$A are invisible to the pair tier because each ed
 using the node-tier arrays, which removes collision noise on edges that do not exist; (iv) keep edges above $\tau$, the 0.9999-quantile of the weights of never-seen keys, and drop mutual pairs, which belong to the pair tier; (v) enumerate simple directed cycles of length 3--5 by depth-first search with a step budget and score each by its bottleneck USD flow. The \emph{two-sketch hop check} (used by the dashboard) then confirms every hop in the independently hashed log-value sketch: collision noise in two sketches with different hash functions is independent, so false cycles are removed. Each transfer costs $O(d)$ counter updates per sketch, a query costs $O(d)$ per key, memory is fixed by $d$, $w$ and $K$, and the cycle search is bounded by $N$ and the step budget.
 
 \begin{figure}[tb]
-\centerline{\includegraphics[width=0.80\columnwidth]{fig4_cycle_recovery.png}}
+\centerline{\includegraphics{fig_cycles.pdf}}
 \caption{Sketch-only cycle recovery (steps C1--C7). Inset: a recovered ring A$\to$B$\to$C$\to$D$\to$A (bold), a retained edge on no cycle (dashed) and a mutual pair dropped in C5 (dotted).}
 \label{fig:cycle}
 \end{figure}
