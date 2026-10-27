@@ -393,7 +393,7 @@ To check that the method suits hardware, as the patent claims, the update and qu
 
 ### 5.2.1 Unit Testing
 
-Twenty-one automated unit tests cover the core library and the query engine (@tab:unit). All pass.
+Twenty-three automated unit tests cover the core library and the query engine (@tab:unit). All pass.
 
 TABLE: Unit tests (tests/test_core.py) {#tab:unit}
 | Test | What it checks | Result |
@@ -415,6 +415,8 @@ TABLE: Unit tests (tests/test_core.py) {#tab:unit}
 | Local model tool loop | against a simulated Ollama server over HTTP, a tool call is executed, its result sent back with the right id, and reasoning tags removed | Pass |
 | Assistant unavailable | without the SDK or a key, the assistant reports that it is not configured | Pass |
 | Assistant off without a model | with no local model server and no key set, the switch stays off and says how to install one | Pass |
+| Empty model reply | a reply the model server could not parse is retried once, then the built-in answer is shown | Pass |
+| Unverified address flagged | an address in the model's answer that no tool returned is marked for checking | Pass |
 | Service-account cycle | a confirmed cycle through a high-activity service account does not raise it to high | Pass |
 | Planted case in live mode | a wash pair planted into a simulated live stream is rated high from the planted ledger | Pass |
 | Self-trades counted | an account that transfers to itself 25 times in a random stream is the top self-trader | Pass |

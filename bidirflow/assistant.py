@@ -40,7 +40,12 @@ the ranking tools with the token and minimum amount the user mentioned.
 - Smart contracts (DEX pools, routers, bots) move money both ways by design; say so when it applies.
 - A flagged pattern is a lead for review, not proof of fraud. Say this once, briefly.
 - Keep answers under about 180 words unless the user asks for more. Use short paragraphs or a few bullets.
-- If the question is outside what the tools can answer, say what you can check instead."""
+- If the question is outside what the tools can answer, say what you can check instead.
+
+Table columns: "round trips" and "passes" are estimated counts (time-decayed, so they can be fractional), not \
+percentages; "passes" is the number of matched in-and-out transfer pairs. "balance" is the share of the money that \
+came back or was passed on, in percent. "matched" is the matched two-way volume in USD. "p" is the p-value. \
+"note: planted" marks a test case inserted on purpose. Copy addresses and numbers exactly as the tools give them."""
 
 TOKENS = ["ANY", "USDT", "USDC", "WETH", "DAI", "WBTC"]
 
@@ -84,6 +89,15 @@ def _compact(answer, rows=10):
         "tables": [{"title": t["title"], "columns": t["columns"], "rows": t["rows"][:rows]} for t in answer["tables"]],
         "source": answer["source"],
     })
+
+
+def _flag_unverified(text, question, used):
+    """Small models can garble a 40-hex address; warn about any address or hash the tools never returned."""
+    known = (question + json.dumps(used)).lower()
+    bad = sorted({a for a in re.findall(r"0x[0-9a-fA-F]{40,64}", text) if a.lower() not in known})
+    if bad:
+        text += "\n\n(Warning: not found in the checked data, verify before use: " + ", ".join(bad) + ")"
+    return text
 
 
 def _http_json(url, body=None, key=None, timeout=5):
@@ -182,6 +196,7 @@ class Assistant:
     def _ask_local(self, question):
         messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}]
         used, calls = [], []
+        nudged = False
         try:
             for _ in range(MAX_TOOL_ROUNDS):
                 resp = _http_json(self.url + "/chat/completions",
@@ -192,7 +207,16 @@ class Assistant:
                 if not tool_calls:
                     # some local models print their reasoning in <think> tags before the answer
                     text = re.sub(r"<think>.*?</think>", "", msg.get("content") or "", flags=re.S).strip()
-                    return {"text": text or "(no answer)", "answers": used, "tool_calls": calls}
+                    if text:
+                        return {"text": _flag_unverified(text, question, used), "answers": used, "tool_calls": calls}
+                    # empty reply: the server dropped a tool call it could not parse. Ask once more, then fall
+                    # back to the built-in answer so the analyst never gets nothing
+                    if not nudged:
+                        nudged = True
+                        messages.append({"role": "user", "content": "Answer by calling one of the tools with valid "
+                                         "arguments (token is one of ANY, USDT, USDC, WETH, DAI, WBTC)."})
+                        continue
+                    return self._engine_fallback(question, used, calls)
                 messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": tool_calls})
                 for k, tc in enumerate(tool_calls):
                     name = tc["function"]["name"]
@@ -215,6 +239,12 @@ class Assistant:
         except (urllib.error.URLError, OSError) as ex:      # includes timeouts
             return {"text": None, "error": f"Could not reach the model server at {self.url} ({ex}).",
                     "answers": used, "tool_calls": calls}
+
+    def _engine_fallback(self, question, used, calls):
+        ans = self.engine.ask(question)
+        text = " ".join([ans["headline"]] + list(ans["reasons"]))
+        return {"text": f"{text}\n\n(The model gave no answer, so this is the built-in answer.)",
+                "answers": used + [ans], "tool_calls": calls}
 
     # ---------------------------------------------------------------- Claude backend
     def _create(self, messages):

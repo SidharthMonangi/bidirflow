@@ -248,6 +248,27 @@ class TestAssistantLoop(unittest.TestCase):
         self.assertEqual((tool_msg["role"], tool_msg["tool_call_id"]), ("tool", "c1"))
         self.assertIn('"verdict": "high"', tool_msg["content"])
 
+    def test_local_model_empty_reply_falls_back(self):
+        """An empty reply (a tool call the server could not parse) is retried once, then the built-in answer is used."""
+        from bidirflow import assistant as amod
+        if not hasattr(TestQuery, "engine"):
+            TestQuery.setUpClass()
+        asst = Assistant.__new__(Assistant)
+        asst.engine, asst.backend, asst.url, asst.model, asst.key = TestQuery.engine, "local", "http://x/v1", "m", None
+        empty = {"choices": [{"message": {"role": "assistant", "content": ""}}]}
+        with mock.patch.object(amod, "_http_json", return_value=empty) as http:
+            out = asst.ask(f"is {WASH_A} wash trading?")
+        self.assertEqual(http.call_count, 2)
+        self.assertIn("built-in answer", out["text"])
+        self.assertEqual(out["answers"][-1]["verdict"], "high")
+
+    def test_unverified_address_is_flagged(self):
+        from bidirflow.assistant import _flag_unverified
+        real, fake = "0x" + "ab" * 20, "0x" + "cd" * 20
+        used = [{"tables": [{"rows": [[real]]}]}]
+        self.assertEqual(_flag_unverified(f"{real} is high risk", "q", used), f"{real} is high risk")
+        self.assertIn(fake, _flag_unverified(f"{real} and {fake}", "q", used).split("Warning")[1])
+
 
 if __name__ == "__main__":
     unittest.main()

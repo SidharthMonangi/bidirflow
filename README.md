@@ -94,6 +94,9 @@ python dashboard/ask.py "top 5 wash pairs in USDT over $1k"
 `ollama pull qwen2.5:7b` (4.7 GB, runs on a 6 GB GPU or the CPU). The dashboard finds it on `localhost:11434` and shows an
 "answer with qwen2.5:7b" switch. The model calls the same checks as tools and explains the result in plain English; it is
 never given data the tools did not return, and nothing leaves the machine. No extra Python package is needed.
+If the model returns nothing usable it is asked once more and then the built-in answer is shown; any address in its
+answer that the checks did not return is flagged. Answers take about 10–40 s on a 6 GB laptop GPU (the first one
+about a minute, while the model loads).
 `python dashboard/ask.py --ai "is anyone wash trading WETH right now?"` does the same from the terminal.
 
 Any OpenAI-compatible endpoint works: set `BIDIRFLOW_LLM_URL`, `BIDIRFLOW_LLM_MODEL` and, for hosted free tiers such as
