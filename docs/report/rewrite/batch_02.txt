@@ -1,0 +1,159 @@
+BATCH 2 OF 5 (2,015 words)
+
+Rewrite the text after each tag in your own words.
+- Keep every tag (P001, C001 and so on, in square brackets) at the start of its paragraph, and keep the paragraphs in this order.
+- Keep everything inside curly braces exactly as it is, for example {Figure 7.1}, {Table 3.2}, {[4]}, R_{c}, 10^{-6}.
+- Keep every number, name and technical term correct; change the wording, not the facts.
+- Lines starting with ## are section titles for context only; you can leave them out when sending back.
+- Do not merge or split paragraphs.
+
+
+## 2.5 Project Plan
+
+[C002] Project schedule (planned), July to October 2026
+
+
+## 3.1.1 Functional
+
+[P044] Ingest live ERC-20 transfers of USDT, USDC, WETH, DAI and WBTC from Ethereum mainnet through a public JSON-RPC node, and back-fill historical blocks to a CSV file.
+
+[P045] Convert amounts to USD using Chainlink price feeds read on-chain, and discard mints and burns (transfers from or to the zero address).
+
+[P046] Score every account pair per token for wash trading, and every account per token for pass-through behaviour.
+
+[P047] Report directed cycles of three to five accounts.
+
+[P048] Attach a worst-case error bound and an empirical p-value to every alert, and mark smart-contract accounts.
+
+[P049] Provide a live web dashboard, and a replay mode that plants labelled wash pairs and rings into recorded data.
+
+[P050] Provide a reproducible benchmark against an exact oracle and baseline methods, with a generated report.
+
+[P051] Answer a user's question about a specific address, pair of addresses or transaction, or a ranking question in plain words, with a verdict, the reasons for it and the supporting transfers; optionally phrase the answer with a large language model.
+
+
+## 3.1.2 Non-Functional
+
+[P052] {Table 3.1} lists the non-functional requirements together with the values measured on the final system.
+
+[C003] Non-functional requirements and measured values
+
+
+## 3.2.1 Technical Feasibility
+
+[P053] All building blocks are proven: Count-Min and Count-Sketch arrays have well-understood guarantees, and the vectorised numpy implementation needs only hashing, addition and comparison. Data access is feasible without credentials: the public node `ethereum-rpc.publicnode.com` serves `eth_getLogs` for a list of token contracts and `eth_getCode` for contract detection, and accepts batched requests. A test of ten blocks returned about 2,400 transfers in well under a second, so even a single process can keep up with the chain, which produces a new block about every twelve seconds. The final system confirmed this with a measured headroom of more than 10,000 times the live rate.
+
+
+## 3.2.2 Economic Feasibility
+
+[P054] The project needs no paid infrastructure. It runs on an existing laptop, uses only open-source software (Python, numpy, matplotlib, the Python standard-library web server and plain JavaScript), reads data from a free public node and prices from free on-chain feeds. The only expected expense is the patent filing fee, discussed in the cost analysis of Chapter 7. A production deployment would replace the public node with an organisation's own node and would still need no licences.
+
+
+## 3.2.3 Social Feasibility
+
+[P055] The system supports market integrity and the fight against illicit financial flows, in line with Sustainable Development Goals 16.4 (reduce illicit financial flows), 8.10 (strengthen financial institutions) and 9.5 (enhance research and innovation). It processes only public blockchain data and stores no personal information beyond public addresses. Because a flagged pattern is a lead and not proof, the dashboard presents evidence (directional volumes, round trips, bounds and p-values) for a human analyst to review rather than taking automatic action against an account.
+
+
+## 3.3.1 Hardware Specification
+
+[C004] Hardware used for development and evaluation
+
+
+## 3.3.2 Software Specification
+
+[C005] Software stack
+
+
+## 4.1 System Architecture
+
+[P056] {Figure 4.1} shows the architecture, which follows the patent drawing of the same name. Transfer records from the source pass through an ingestion unit (101) and a key-and-sign generator (102) into two fixed-size memories: the edge tier (103), keyed by account pair and token, and the node tier (104), keyed by account and token. Each tier holds three pairs of counter arrays, one pair per weighting of a transfer: its USD value, a count of one, and the logarithm of one plus its value. A time-decay unit (105) can weight recent activity more heavily. Two bounded candidate stores (106, 107) keep human-readable labels only for the keys with the highest current scores, so total memory never grows. The significance unit (108) attaches an error bound and a p-value to each result, the cycle-recovery unit (109) finds circular flows, and the output interface (110) presents everything on the dashboard.
+
+[C006] System architecture of BidirFlow
+
+[P057] The core data structure, the Matched-Volume Sketch, is shown in {Figure 4.2}. A key is hashed to one counter per row in an unsigned array C, which accumulates total volume, and in a signed array S, which accumulates net flow using the transfer direction as the sign. Combining the two estimates gives the matched two-way volume, as derived in Chapter 5.
+
+[C007] Counter-array layout of the Matched-Volume Sketch
+
+
+## 4.2.1 Data Flow Diagram
+
+[P058] The context diagram ({Figure 4.3}) shows the system's four external entities. The Ethereum node supplies transfer logs and answers contract-code queries; Chainlink feeds supply USD prices; the compliance analyst receives ranked alerts and can filter out smart contracts; and a researcher or examiner runs the replay and benchmark and receives reports.
+
+[C008] Data flow diagram, level 0 (context)
+
+[P059] The level-1 diagram ({Figure 4.4}) opens the system into six processes. Ingestion (1.0) normalises logs to USD rows and can back-fill them to a recorded file (D4). Process 2.0 computes keys and signs, and process 3.0 updates the sketch arrays (D1). Process 4.0 reads estimates back from the arrays and keeps the top keys in the candidate stores (D2). Process 5.0 recovers cycles from the top accounts using directed read-back from D1, and process 6.0 presents pairs, accounts and cycles, excluding addresses known to be contracts (D3).
+
+[C009] Data flow diagram, level 1
+
+
+## 4.2.2 Use Case Diagram
+
+[P060] {Figure 4.5} shows the main use cases. The compliance analyst monitors the live stream, views reciprocal pairs, pass-through accounts and circular flows, hides smart contracts, and asks about a specific address, pair or transaction. An optional language model (by default a free model run locally with Ollama) is a secondary actor that phrases free-form answers. The researcher or examiner fetches historical transfers, replays them with planted ground truth, runs the benchmark and generates the report. The Ethereum node is a system actor that supplies both live and historical data.
+
+[C010] Use case diagram
+
+
+## 4.2.3 Class Diagram
+
+[P061] {Figure 4.6} shows the main classes. `CountMinSketch` and `CountSketch` hold the counter arrays; `_DecayClock` implements exponential decay; `MatchedVolumeSketch` composes one of each with a clock. `BidirFlowDetector` owns six Matched-Volume Sketches (value, count and log-value, for the edge and node tiers) and two `CandidateStore` objects, and provides the query methods. `RPC` and `ContractCache` handle the Ethereum node, and the dashboard server drives the detector.
+
+[C011] Class diagram
+
+
+## 4.2.4 Sequence Diagram
+
+[P062] {Figure 4.7} shows one cycle of operation. For every new block, the poller asks the node for the block number and the new transfer logs, converts them to a batch of arrays and calls the detector, which updates its six sketches and offers the distinct keys of the batch to the candidate stores. Independently, every two to three seconds the snapshot loop queries the detector for ranked pairs, accounts and cycles, and the browser fetches the resulting JSON.
+
+[C012] Sequence diagram of live operation
+
+
+## 5.1.1 Keys and Signs
+
+[P063] Implemented in `hashing.py`, every account is mapped to a 64-bit identifier: for Ethereum, the low 64 bits of its address. The unordered pair {u, v} and the asset a are combined into one 64-bit pair key with the SplitMix64 mixing function, so the same key results whichever account sends. The transfer's direction becomes a sign: σ = +1 if the sender has the smaller identifier and −1 otherwise. Account keys combine the account and the asset in the same way. Keying by asset matters: a swap of USDC for WETH on an exchange moves value in both directions between a user and a pool, but in two different assets, so it is correctly not counted as a round trip.
+
+
+## 5.1.2 Sketches and the Matched-Volume Identity
+
+[P064] The sketches are implemented in `sketches.py`. For a key k, let f and b be the volumes in the two directions, M = f + b the total and I = f − b the net flow. The central observation of this project is
+
+[P065] which turns a minimum, which cannot be sketched directly, into a sum and an absolute difference, both of which can. A Count-Min array C with d rows of w counters tracks M: each transfer adds its amount x to counter C[r, h_{r}(k)] in every row r, and
+
+[P066] A Count-Sketch array S of the same size tracks I: each transfer adds g_{r}(k) · σ · x, where g_{r}(k) is a pseudo-random ±1 sign, and
+
+[P067] The Matched-Volume Sketch combines them as R̂ = max(0, M̂ − |Î|). The two directions can also be read back separately as f̂ = (M̂ + Î)/2 and b̂ = (M̂ − Î)/2, which the cycle tier uses.
+
+[P068] Because ||Î| − |I|| ≤ |Î − I|, the error of R̂ is at most the sum of the errors of the two arrays. Applying Markov's inequality to each Count-Min row, and Chebyshev's inequality at three standard deviations to each Count-Sketch row, gives, with probability at least 1 − e^{−d} − P[Bin(d, 1/9) ≥ ⌈d/2⌉],
+
+[P069] The total ||M||_{1} is tracked exactly, and ||I||_{2}^{2} is estimated from the Count-Sketch itself with the AMS estimator {[8]} (the median over rows of the sum of squared counters), so every sketch can state its own error bound. With d = 5 the failure probability is below 2%.
+
+[P070] For a live monitor, recent activity should count more. Each update is multiplied by e^{λ(t − t₀)} and each read by e^{−λ(t − t₀)} at the time of the read, which gives exponential decay with half-life ln 2 / λ. Because the arrays are linear, scaling commutes with every query. When the exponent grows large the arrays are rescaled and t₀ is reset to avoid numeric overflow. The dashboard uses a half-life of one hour.
+
+[P071] The sketch is also queried with randomly generated keys that never occurred. Their estimates form the sketch's own noise distribution at that moment, which yields an empirical p-value for every reported score and the edge threshold used by the cycle tier.
+
+
+## 5.1.3 Detector, Wash Score and Candidate Stores
+
+[P072] The detector (`detector.py`) keeps three Matched-Volume Sketches per tier, updated with three weightings of each transfer: its USD value, a count of one, and log(1 + value / u), with the unit u = 10^{-6} USD. From them it computes, for each pair, the matched volume R in USD, the matched number of round trips R_{c} and a balance ratio ρ = R / M measured on the log-value sketch. The ranking score is
+
+[P073] so a pair scores highly only if money went back and forth many times and came back almost entirely. Measuring the balance on log amounts was a deliberate design choice: on the real stream, very large transfers that collide in the same counters inflate M̂ and destroy the balance of small pairs, and the logarithm suppresses that effect (Section 5.1.6). Measuring the amount in micro-dollars before the logarithm gives every transfer a weight of at least about 14, so a transfer of a few dollars still carries a weight close to that of a large one and is not lost in the collision noise of the sketch.
+
+[P074] Each tier has a candidate store of fixed capacity K = 4,096. After every batch, the distinct keys of the batch are scored and admitted if their score exceeds the store's admission threshold. When the store grows past 1.5 K entries, all candidates are re-scored, the top K are kept and the threshold is updated. Only candidates carry readable labels such as addresses, so memory stays bounded. Scores are always re-read from the sketches, never cached.
+
+[P075] The account (node) tier works in the same way, keyed by (account, asset), with inflow counted as +1 and outflow as −1. Its matched volume P = 2·min(in, out) measures pass-through behaviour.
+
+
+## 5.1.4 Sketch-Only Cycle Recovery
+
+[P076] Rings are invisible to the pair tier, because every edge of A → B → C → A carries money in one direction only. They are recovered from the sketches alone, as shown in {Figure 5.2}:
+
+[P077] select the top N accounts per asset from the account candidate store, skipping known contracts;
+
+[P078] read the directed weight Ŵ[i, j] of every ordered pair from the edge-tier count arrays, as f̂ or b̂ depending on the pair's sign;
+
+[P079] clip each weight by flow conservation, Ŵ[i, j] ← min(Ŵ[i, j], out̂(i), in̂(j)), using the node-tier arrays, so that collision noise on an edge that does not exist is removed;
+
+[P080] keep edges above the threshold τ, the 0.9999-quantile of the weights of never-seen keys, and drop mutual pairs, which belong to the pair tier;
+
+[P081] enumerate simple directed cycles of length three to five by depth-first search with a step budget, and score each by its bottleneck USD flow.
+
+[P082] {Figure 5.1} shows how this fits into the processing of each batch of transfers.
