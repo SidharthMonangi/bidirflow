@@ -41,7 +41,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("question", nargs="+")
     ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--ai", action="store_true", help="answer with Claude (needs anthropic + API key on the server)")
+    ap.add_argument("--ai", action="store_true", help="answer with the language model (local Ollama model or Claude, set up on the server)")
     a = ap.parse_args()
     body = json.dumps({"q": " ".join(a.question), "ai": a.ai}).encode()
     req = urllib.request.Request(f"http://127.0.0.1:{a.port}/api/ask", body, {"Content-Type": "application/json"})

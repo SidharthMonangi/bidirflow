@@ -381,7 +381,7 @@ TABLE: Verdict rules of the query engine {#tab:verdict}
 
 Testing the engine on live data shaped two of these rules. An exchange hot wallet was first rated high because the sketches placed it in a five-account cycle whose weakest hop carried $0.00; requiring exact confirmation of both hops through the account, and a bottleneck of at least $1, removed that false alarm. The same wallet's huge in-and-out flow is now reported as expected for a service account rather than as layering, while its specific counterparty pairs are still scored.
 
-An optional assistant layer (`assistant.py`) lets Claude answer free-form questions. Claude is given the engine's checks (address, pair, transaction, the three rankings and the system status) as tools, calls them, and writes the answer from their results only. It uses the `claude-opus-5-5` model through the Anthropic Messages API with the server-side refusal fallback enabled, and is off unless the `anthropic` package and an API key are installed, so the system works fully without it.
+An optional assistant layer (`assistant.py`) lets a language model answer free-form questions. The model is given the engine's checks (address, pair, transaction, the three rankings and the system status) as tools, calls them, and writes the answer from their results only. By default it uses a free open model (Qwen 2.5, 7 billion parameters) served locally by Ollama through the OpenAI-compatible chat interface, so it costs nothing, works offline and sends no data outside the machine; any compatible hosted endpoint, or Claude through the Anthropic API, can be configured instead. It is off unless a model is available, and the system works fully without it.
 
 ### 5.1.9 Hardware Sketch Core
 
@@ -393,7 +393,7 @@ To check that the method suits hardware, as the patent claims, the update and qu
 
 ### 5.2.1 Unit Testing
 
-Twenty automated unit tests cover the core library and the query engine (@tab:unit). All pass.
+Twenty-one automated unit tests cover the core library and the query engine (@tab:unit). All pass.
 
 TABLE: Unit tests (tests/test_core.py) {#tab:unit}
 | Test | What it checks | Result |
@@ -412,8 +412,9 @@ TABLE: Unit tests (tests/test_core.py) {#tab:unit}
 | Ring member is high | a ring member is rated high through a cycle confirmed by its exact transfers | Pass |
 | Ranking lists the wash pair | "top wash pairs" puts the planted pair in the first rows | Pass |
 | Assistant tool loop | with a simulated Claude client, a tool call is executed and its result returned with the right id | Pass |
+| Local model tool loop | against a simulated Ollama server over HTTP, a tool call is executed, its result sent back with the right id, and reasoning tags removed | Pass |
 | Assistant unavailable | without the SDK or a key, the assistant reports that it is not configured | Pass |
-| Assistant off without credentials | with the SDK installed but no key set, the Claude switch stays off | Pass |
+| Assistant off without a model | with no local model server and no key set, the switch stays off and says how to install one | Pass |
 | Service-account cycle | a confirmed cycle through a high-activity service account does not raise it to high | Pass |
 | Planted case in live mode | a wash pair planted into a simulated live stream is rated high from the planted ledger | Pass |
 | Self-trades counted | an account that transfers to itself 25 times in a random stream is the top self-trader | Pass |

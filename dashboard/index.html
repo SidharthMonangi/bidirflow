@@ -94,7 +94,7 @@
     <p class="d">Paste a wallet address, two addresses, or a transaction hash, or ask a question. The answer combines the live sketches with that address's exact recent transfers.</p>
     <form id="askform" autocomplete="off">
       <input type="text" id="q" placeholder="0x… address, 0x… 0x… pair, 0x… transaction hash, or “top wash pairs in USDT over $10k”">
-      <span class="opts" id="aiopt" hidden><label><input type="checkbox" id="ai"> answer with Claude</label></span>
+      <span class="opts" id="aiopt" hidden><label><input type="checkbox" id="ai"> answer with <span id="ainame">a language model</span></label></span>
       <button class="go" id="go" type="submit">Ask</button>
     </form>
     <div class="chips">
@@ -249,7 +249,7 @@ async function ask(q) {
   $("q").value = q;
   const box = $("answer");
   box.hidden = false;
-  box.innerHTML = `<div class="meta">Checking the live stream${$("ai").checked ? " and asking Claude" : ""}…</div>`;
+  box.innerHTML = `<div class="meta">Checking the live stream${$("ai").checked ? " and asking " + aiName : ""}…</div>`;
   $("go").disabled = true;
   try {
     const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -257,7 +257,7 @@ async function ask(q) {
     const out = await r.json();
     if (out.mode === "ai") {
       box.innerHTML = out.error ? `<div class="meta">${esc(out.error)}</div>`
-        : `<span class="verdict v-info">Claude</span><div class="ai">${mdLite(out.text || "")}</div>
+        : `<span class="verdict v-info">${esc(aiName)}</span><div class="ai">${mdLite(out.text || "")}</div>
            ${out.tool_calls.length ? `<div class="meta">Checked: ${out.tool_calls.map(c => esc(c.name)).join(", ")}</div>` : ""}
            ${out.answers.map(a => `<details><summary class="meta">Evidence: ${esc(a.headline)}</summary>${answerHtml(a)}</details>`).join("")}
            <div class="meta">${fmt(out.ms)} ms</div>`;
@@ -280,7 +280,11 @@ document.addEventListener("click", e => {
   ask(b.dataset.ask || b.dataset.q);
   $("askbox").scrollIntoView({ behavior: "smooth", block: "start" });
 });
-fetch("/api/capabilities").then(r => r.json()).then(c => { $("aiopt").hidden = !c.ai; }).catch(() => {});
+let aiName = "AI";
+fetch("/api/capabilities").then(r => r.json()).then(c => {
+  $("aiopt").hidden = !c.ai;
+  if (c.ai_name) { aiName = c.ai_name; $("ainame").textContent = c.ai_name; }
+}).catch(() => {});
 // shareable questions: http://localhost:8765/?q=0x...
 const q0 = new URLSearchParams(location.search).get("q");
 if (q0) ask(q0);

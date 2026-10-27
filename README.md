@@ -90,10 +90,15 @@ python dashboard/ask.py 0x28c6c06298d514db089934071355e5743bf21d60
 python dashboard/ask.py "top 5 wash pairs in USDT over $1k"
 ```
 
-**Optional: answers written by Claude.** With `pip install anthropic` and an `ANTHROPIC_API_KEY` (or an `ant auth login`
-profile), an "answer with Claude" switch appears. Claude (`claude-opus-5-5`, server-side refusal fallback enabled) calls
-the same checks as tools and explains the result in plain English; it is never given data the tools did not return.
+**Optional: answers written by a language model (free).** Install [Ollama](https://ollama.com) and run
+`ollama pull qwen2.5:7b` (4.7 GB, runs on a 6 GB GPU or the CPU). The dashboard finds it on `localhost:11434` and shows an
+"answer with qwen2.5:7b" switch. The model calls the same checks as tools and explains the result in plain English; it is
+never given data the tools did not return, and nothing leaves the machine. No extra Python package is needed.
 `python dashboard/ask.py --ai "is anyone wash trading WETH right now?"` does the same from the terminal.
+
+Any OpenAI-compatible endpoint works: set `BIDIRFLOW_LLM_URL`, `BIDIRFLOW_LLM_MODEL` and, for hosted free tiers such as
+Groq, `BIDIRFLOW_LLM_KEY`. If no local model is running and `anthropic` plus an `ANTHROPIC_API_KEY` are installed, Claude
+(`claude-opus-5-5`) is used instead. `BIDIRFLOW_LLM=local|claude|off` forces a choice.
 
 ### Reproduce the evaluation on real data
 
@@ -146,7 +151,7 @@ bidirflow/
   detector.py    edge + node tiers, bounded candidate stores, sketch-only cycle recovery
   query.py       Ask engine: address / pair / transaction / question -> verdict, reasons, evidence tables
   history.py     exact per-address history: live chain (eth_getLogs) or recorded replay stream
-  assistant.py   optional Claude layer: free-form questions answered through the query engine's tools
+  assistant.py   optional language-model layer (local Ollama or Claude): free-form questions answered through the query engine's tools
   ethereum.py    public-RPC client, backfill to CSV, live block poller, Chainlink prices, contract check
   baselines.py   exact oracle, Count-Min total volume, dual Count-Min min(f,b), MIDAS-R
   inject.py      labelled wash pairs / rings with amounts drawn from the real distribution

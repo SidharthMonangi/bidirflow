@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import threading
@@ -168,7 +169,7 @@ class TestAssistantLoop(unittest.TestCase):
             return FakeBlock(stop_reason="end_turn", content=[FakeBlock(type="text", text="High risk: 12 round trips.")])
 
         asst = Assistant.__new__(Assistant)
-        asst.engine, asst.error = engine, None
+        asst.engine, asst.error, asst.backend = engine, None, "claude"
         asst._anthropic = types.SimpleNamespace(**{n: type(n, (Exception,), {}) for n in (
             "AuthenticationError", "RateLimitError", "APIStatusError", "APIConnectionError")})
         asst.client = types.SimpleNamespace(beta=types.SimpleNamespace(messages=types.SimpleNamespace(create=create)))
@@ -183,17 +184,69 @@ class TestAssistantLoop(unittest.TestCase):
 
     def test_unavailable_without_sdk(self):
         asst = Assistant.__new__(Assistant)
-        asst.engine, asst.client, asst.error = None, None, "ModuleNotFoundError"
+        asst.engine, asst.client, asst.error, asst.backend = None, None, "ModuleNotFoundError", None
         self.assertFalse(asst.available)
-        self.assertIn("not configured", asst.ask("x")["error"])
+        self.assertIn("No language model is configured", asst.ask("x")["error"])
 
     def test_off_without_credentials(self):
         env = {k: v for k, v in os.environ.items()
                if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE")}
+        env["BIDIRFLOW_LLM_URL"] = "http://127.0.0.1:9/v1"      # nothing listens there
         with mock.patch.dict(os.environ, env, clear=True):
             asst = Assistant(None)
         self.assertFalse(asst.available)
         self.assertIn("ANTHROPIC_API_KEY", asst.error)
+        self.assertIn("ollama pull", asst.error)
+
+    def test_local_model_tool_loop(self):
+        """Free backend against a fake OpenAI-compatible server (what Ollama exposes), over real HTTP."""
+        import http.server
+        import threading
+        if not hasattr(TestQuery, "engine"):
+            TestQuery.setUpClass()
+        seen = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _json(self, obj):
+                body = json.dumps(obj).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                self._json({"data": [{"id": "qwen2.5:7b"}]})
+
+            def do_POST(self):
+                seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                if len(seen) == 1:      # Ollama sends the arguments as a JSON string
+                    msg = {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function",
+                           "function": {"name": "check_address", "arguments": json.dumps({"address": WASH_A})}}]}
+                else:
+                    msg = {"role": "assistant", "content": "<think>checking</think>High risk: round trips."}
+                self._json({"choices": [{"message": msg}]})
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            env = {"BIDIRFLOW_LLM": "local", "BIDIRFLOW_LLM_URL": f"http://127.0.0.1:{srv.server_port}/v1"}
+            with mock.patch.dict(os.environ, env):
+                asst = Assistant(TestQuery.engine)
+            self.assertTrue(asst.available)
+            self.assertEqual(asst.name, "qwen2.5:7b")
+            out = asst.ask("is this address wash trading?")
+        finally:
+            srv.shutdown()
+        self.assertEqual(out["text"], "High risk: round trips.")
+        self.assertEqual(out["answers"][0]["verdict"], "high")
+        self.assertEqual(seen[0]["tools"][0]["function"]["name"], "check_address")
+        tool_msg = seen[1]["messages"][-1]
+        self.assertEqual((tool_msg["role"], tool_msg["tool_call_id"]), ("tool", "c1"))
+        self.assertIn('"verdict": "high"', tool_msg["content"])
 
 
 if __name__ == "__main__":

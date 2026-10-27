@@ -5,7 +5,8 @@
 
 Open http://localhost:8765 . The "Ask" box (POST /api/ask) checks an address, a pair of addresses,
 a transaction hash, or a plain question against the live sketches and the exact recent history.
-With `pip install anthropic` and an API key, free-form questions can also be answered by Claude.
+With a free local model (Ollama: `ollama pull qwen2.5:7b`) or Claude, free-form questions can also be
+answered by a language model that calls the same checks (bidirflow/assistant.py).
 """
 
 import argparse
@@ -193,7 +194,7 @@ def make_handler(st, engine, assistant):
                     body = json.dumps(st.snapshot, default=float).encode()
                 self._send(body)
             elif path == "/api/capabilities":
-                self._send(json.dumps({"ai": assistant.available, "ai_error": assistant.error,
+                self._send(json.dumps({"ai": assistant.available, "ai_name": assistant.name, "ai_error": assistant.error,
                                        "history": engine.history.source}).encode())
             elif path in ("/", "/index.html"):
                 self._send(index, "text/html; charset=utf-8")
@@ -284,8 +285,8 @@ def main():
     threading.Thread(target=run_ingest, daemon=True).start()
     threading.Thread(target=snapshot_loop, args=(st, contracts), daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(st, engine, assistant))
-    print(f"BidirFlow dashboard on http://localhost:{a.port}  ({st.mode}); Claude answers: "
-          f"{'on' if assistant.available else 'off'}", flush=True)
+    print(f"BidirFlow dashboard on http://localhost:{a.port}  ({st.mode}); model answers: "
+          f"{assistant.name if assistant.available else 'off (' + str(assistant.error) + ')'}", flush=True)
     srv.serve_forever()
 
 

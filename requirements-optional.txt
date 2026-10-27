@@ -1,3 +1,2 @@
+# The free local model (Ollama) needs no Python package. Only for the Claude backend:
 anthropic>=1.0
-python-docx>=1.1
-python-pptx>=1.0
