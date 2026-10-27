@@ -16,6 +16,7 @@ import os
 import re
 
 from docx import Document
+from docx.enum.text import WD_COLOR_INDEX
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_TAB_ALIGNMENT
 from docx.oxml import OxmlElement
@@ -49,6 +50,9 @@ def parse(path):
         if line.startswith("@@TITLECASE:"):
             doc["title_case"] = line.split(":", 1)[1].strip()
             continue
+        if line.startswith("@@GUIDE:"):
+            doc["guide"] = [x.strip() for x in line.split(":", 1)[1].split("|")]     # name | designation
+            continue
         if line.startswith("@@"):
             mode = line[2:].strip()
             if mode == "REFERENCES":
@@ -68,6 +72,8 @@ def parse(path):
             doc["abstract"].append(line)
         elif mode == "ABBREVIATIONS":
             doc["abbr"].append([x.strip() for x in line.split(" | ", 1)])
+        elif mode == "TEAM":
+            doc.setdefault("team", []).append([x.strip() for x in line.split("|", 1)])    # reg. no. | name
         elif mode == "SYMBOLS":
             doc["symbols"].append([x.strip() for x in line.split(" | ", 1)])   # " | " so that ||·|| survives
         elif mode == "BIB":
@@ -505,6 +511,81 @@ def body_paragraph_index(document):
     return [el for el in document.element.body.iterchildren()]
 
 
+def set_text(p, text, bold=None):
+    """Replace a paragraph's text, keeping the first run's formatting (without highlight); \\n becomes a line break."""
+    runs = p.runs
+    first = runs[0]
+    for r in runs[1:]:
+        r._r.getparent().remove(r._r)
+    hl = first._r.find(qn("w:rPr") + "/" + qn("w:highlight"))
+    if hl is not None:
+        hl.getparent().remove(hl)
+    lines = text.split("\n")
+    first.text = lines[0]
+    for ln in lines[1:]:
+        first.add_break()
+        first.add_text(ln)
+    if bold is not None:
+        first.bold = bold
+
+
+def fill_people(document, content):
+    """Team members, guide and the singular-to-plural wording of the declaration, certificate and acknowledgements."""
+    team = sorted(content["team"])                      # the template asks for names sorted by register number
+    gname, gdesig = content["guide"]
+    names = [n for _, n in team]
+    listed = ", ".join(f"{n} ({r})" for r, n in team[:-1]) + f" and {team[-1][1]} ({team[-1][0]})"
+    # title page: register numbers and names (upper case, bold), guide (bold) and designation
+    t = document.tables[0]
+    for row, (reg, name) in zip(t.rows, team):
+        set_text(row.cells[0].paragraphs[0], reg, bold=True)
+        set_text(row.cells[1].paragraphs[0], name.upper(), bold=True)
+    g = document.tables[1]
+    set_text(g.rows[0].cells[0].paragraphs[0], gname, bold=True)
+    set_text(g.rows[1].cells[0].paragraphs[0], gdesig)
+    title = content["title_case"]
+    for p in document.paragraphs:
+        t = " ".join(p.text.split())
+        if t.startswith("I hereby declare that the project entitled"):
+            set_text(p, f"We hereby declare that the project entitled {title} submitted by us, for the award of the "
+                        "degree of Bachelor of Technology in Computer Science and Engineering to VIT is a record of "
+                        f"bonafide work carried out by us under the supervision of {gname}.")
+        elif t.startswith("I further declare that the work reported"):
+            set_text(p, t.replace("I further declare", "We further declare", 1))
+        elif t == "Signature of the Candidate":
+            set_text(p, "Signature of the Candidates")
+        elif t.startswith("This is to certify that the project entitled"):
+            set_text(p, t.replace("<< Student Name (Reg. No) >>", listed).replace("by him / her", "by them"))
+        elif t.startswith("I am deeply grateful to the management"):
+            set_text(p, t.replace("I am", "We are").replace("providing me", "providing us")
+                        .replace("my academic", "our academic").replace("enabled me", "enabled us")
+                        .replace("my ideas", "our ideas"))
+        elif t.startswith("My sincere thanks to Dr."):
+            set_text(p, t.replace("My sincere", "Our sincere").replace("inspired me", "inspired us")
+                        .replace("motivation for me", "motivation for us").replace("I appreciate", "We appreciate"))
+        elif t.startswith("I express my profound appreciation"):
+            set_text(p, t.replace("I express my", "We express our").replace("my project", "our project")
+                        .replace("my learning", "our learning"))
+            # the Head of Department's name is still to be filled in: keep it visible
+            for r in p.runs:
+                r.font.highlight_color = WD_COLOR_INDEX.YELLOW
+        elif t.startswith("I am immensely thankful to my project guide"):
+            set_text(p, f"We are immensely thankful to our project guide, {gname}, {gdesig}, for dedicated mentorship "
+                        "and invaluable feedback. The guide's patience, knowledge and encouragement have been pivotal "
+                        "in the successful completion of this project. Our supervisor's willingness to share expertise "
+                        "and provide thoughtful guidance has been instrumental in refining our ideas and methodologies. "
+                        "This support has not only contributed to the success of this project but has also enriched "
+                        "our overall academic experience.")
+        elif t == "Name of the Candidate":
+            set_text(p, "\n".join(names))
+    # three names lengthen the certificate by a line: drop two of the blank lines above the Head of Department
+    paras = document.paragraphs
+    ex = next(i for i, p in enumerate(paras) if p.text.strip() == "Examiner(s)")
+    hod = next(i for i, p in enumerate(paras) if i > ex and "Head of the" in p.text)
+    for p in [q for q in paras[ex + 1:hod] if not q.text.strip() and not q._p.xpath(".//w:drawing")][:2]:
+        delete(p)
+
+
 def fill_template(document, content, b):
     paras = document.paragraphs
     title = content["title"]
@@ -543,6 +624,8 @@ def fill_template(document, content, b):
                         col.getparent().remove(col)
         if "Fall Semester 2024-2025" in p.text:
             replace_in_paragraph(p, "2024-2025", "2026-2027")
+    if content.get("team"):
+        fill_people(document, content)
     for p in list(document.paragraphs):
         if p.text.startswith("Note:") or p.text.startswith("(In the chapters, figure caption") or \
                 "<Contents, Times New Roman 12, Line spacing 1.5>" in p.text:

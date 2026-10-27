@@ -11,6 +11,13 @@ Markup:  # CHAPTER n | TITLE   ## n.m Section   ### n.m.k Subsection   - bullet
 @@TITLE: BIDIRFLOW: REAL-TIME, FIXED-MEMORY DETECTION OF WASH TRADING AND CIRCULAR MONEY FLOWS IN TRANSACTION STREAMS
 @@TITLECASE: BidirFlow: Real-Time, Fixed-Memory Detection of Wash Trading and Circular Money Flows in Transaction Streams
 
+@@GUIDE: Prof. Jafar Ali Ibrahim S | Associate Professor Grade 1
+
+@@TEAM
+23BCE2209 | Sidharth Monangi
+23BCE2246 | Akshay Muthukrishnan
+23BDS0292 | Kunal Bijoy
+
 @@ABSTRACT
 Wash trading, round-tripping, layering and circular trading share one signature: value that leaves an account comes back to it, directly or through a short chain of other accounts. Detecting this exactly requires the value moved in each direction for every pair of accounts that has ever transacted, a state that grows without limit, while the streaming summaries that fit in fixed memory, such as Count-Min heavy hitters, rank pairs by total volume and therefore flag large legitimate one-way flows.
 
