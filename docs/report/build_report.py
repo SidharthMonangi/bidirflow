@@ -516,8 +516,19 @@ def fill_template(document, content, b):
         raise KeyError(text)
 
     # --- title page
-    replace_in_paragraph(find("<Title of the Project>"), "<Title of the Project>", title)
+    tp = find("<Title of the Project>")
+    replace_in_paragraph(tp, "<Title of the Project>", title)
+    tp.paragraph_format.line_spacing = 1.5          # template: Times New Roman 18, Bold, Upper Case, Line spacing 1.5
     delete(find("(Times New Roman 18, Bold, Upper Case"))
+    # a three-line title at 1.5 spacing pushes the date onto a second page: drop three of the blank lines
+    paras = document.paragraphs
+    ti = next(i for i, p in enumerate(paras) if p._p is tp._p)
+    sup = next(i for i, p in enumerate(paras) if "Under the Supervision of" in p.text)
+    logo = next(i for i, p in enumerate(paras) if i > sup and p._p.xpath(".//w:drawing"))
+    blanks = [paras[k] for k in (ti + 1, sup - 1, logo - 1) if not paras[k].text.strip() and not paras[k]._p.xpath(".//w:drawing")]
+    for p in blanks:
+        delete(p)
+    paras = document.paragraphs
     prog = find("Programme")
     replace_in_paragraph(prog, "Programme", "Computer Science and Engineering", unhighlight=False)
     delete(find("(mention names of team members"))
@@ -690,6 +701,11 @@ def fill_lists(document, b, pages):
         runs[0].text = f"{num}\t{cap}\t{pg(name)}"
         for r in runs[1:]:
             r._r.getparent().remove(r._r)
+        # template tabs: number at the 1.73 cm indent, title at 3.54 cm, page number right-aligned at 14.6 cm.
+        # A hanging indent keeps a long title wrapping under itself and clear of the page-number column.
+        pf = np_.paragraph_format
+        pf.left_indent, pf.first_line_indent = Cm(3.54), Cm(-1.81)
+        pf.right_indent = Cm(3.0)
     delete(sample)
 
 
