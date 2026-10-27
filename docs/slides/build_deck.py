@@ -835,13 +835,14 @@ def s_ask(s):
         y += 1.0
     pts = ["Verified on-chain: last ~24 h of exact transfers",
            "Contracts and exchange wallets are not escalated",
-           "Optional: Claude explains answers via the same checks"]
+           "Optional: a free local AI model explains answers via the same checks"]
     textbox(s, x, y + 0.15, w, YB - y - 0.15, [{"runs": p, "bullet": True, "size": 14, "space_after": 5} for p in pts])
     notes(s, "The dashboard pushes alerts; Ask lets the analyst pull an answer about one account. It combines the live "
              "sketch with that address's exact transfers from the chain, so every verdict comes with evidence. A sketch "
              "cycle only counts if the account's exact transfers confirm both hops; this rule came from testing on live "
-             "data, where an exchange wallet was wrongly flagged at first. Claude is optional and only ever phrases what "
-             "the checks returned.")
+             "data, where an exchange wallet was wrongly flagged at first. The AI answers are optional: a free "
+             "model (Qwen 2.5, 7B) runs on the laptop through Ollama, so nothing leaves the machine, and it only ever "
+             "phrases what the checks returned; any address it mentions that the checks did not return is flagged.")
 
 
 def s_conclusion(s, d):

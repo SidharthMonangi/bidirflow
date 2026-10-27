@@ -155,7 +155,7 @@ def use_case():
     ax.plot([n[0] - 0.5, right["fetch"][0] + 1.6], [n[1], right["fetch"][1]], color=EDGE, lw=0.9)
     arrow(ax, (10.0, 5.9), (10.0, 6.4), None, dashed=True)
     ax.text(10.15, 6.15, "«include»", fontsize=6.8, color=MUTED, ha="left", va="center")
-    cl = actor(ax, 14.6, 9.4, "Claude API\n(optional)")
+    cl = actor(ax, 14.6, 9.4, "Language model\n(optional, local)")
     ax.plot([cl[0] - 0.5, left["ask"][0] + 1.6], [cl[1], left["ask"][1]], color=EDGE, lw=0.9, linestyle=(0, (4, 3)))
     save(fig, "use_case.png")
 
