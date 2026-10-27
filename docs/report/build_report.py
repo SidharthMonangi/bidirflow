@@ -53,6 +53,9 @@ def parse(path):
         if line.startswith("@@GUIDE:"):
             doc["guide"] = [x.strip() for x in line.split(":", 1)[1].split("|")]     # name | designation
             continue
+        if line.startswith("@@HOD:"):
+            doc["hod"] = line.split(":", 1)[1].strip()
+            continue
         if line.startswith("@@"):
             mode = line[2:].strip()
             if mode == "REFERENCES":
@@ -554,6 +557,8 @@ def fill_people(document, content):
             set_text(p, t.replace("I further declare", "We further declare", 1))
         elif t == "Signature of the Candidate":
             set_text(p, "Signature of the Candidates")
+        elif t.startswith("The contents of this report have not been submitted"):
+            set_text(p, re.sub(r"\bor\s*any\b", "or any", re.sub(r"\bof\s*the\b", "of the", t)))  # template lacks two spaces
         elif t.startswith("This is to certify that the project entitled"):
             set_text(p, t.replace("<< Student Name (Reg. No) >>", listed).replace("by him / her", "by them"))
         elif t.startswith("I am deeply grateful to the management"):
@@ -564,11 +569,23 @@ def fill_people(document, content):
             set_text(p, t.replace("My sincere", "Our sincere").replace("inspired me", "inspired us")
                         .replace("motivation for me", "motivation for us").replace("I appreciate", "We appreciate"))
         elif t.startswith("I express my profound appreciation"):
-            set_text(p, t.replace("I express my", "We express our").replace("my project", "our project")
-                        .replace("my learning", "our learning"))
-            # the Head of Department's name is still to be filled in: keep it visible
-            for r in p.runs:
-                r.font.highlight_color = WD_COLOR_INDEX.YELLOW
+            hod = content.get("hod")
+            if hod:
+                set_text(p, f"We express our profound appreciation to {hod}, the Head of the Department, for insightful "
+                            "guidance and continuous support. This expertise and advice have been crucial in shaping the "
+                            "direction of our project. The Head of Department's commitment to fostering a collaborative "
+                            "and supportive atmosphere has greatly enhanced our learning experience, and the constructive "
+                            "feedback and encouragement received have been invaluable in overcoming challenges and "
+                            "achieving our project goals.")
+            else:
+                set_text(p, t.replace("I express my", "We express our").replace("my project", "our project")
+                            .replace("my learning", "our learning"))
+                for r in p.runs:            # the Head of Department's name is still to be filled in: keep it visible
+                    r.font.highlight_color = WD_COLOR_INDEX.YELLOW
+        elif t == "<< Head of the Department >>" and content.get("hod"):
+            set_text(p, content["hod"])
+        elif t.startswith("<< Programme >>") and content.get("hod"):
+            set_text(p, "Head of the Department, B.Tech. Computer Science and Engineering")
         elif t.startswith("I am immensely thankful to my project guide"):
             set_text(p, f"We are immensely thankful to our project guide, {gname}, {gdesig}, for dedicated mentorship "
                         "and invaluable feedback. The guide's patience, knowledge and encouragement have been pivotal "

@@ -12,6 +12,7 @@ Markup:  # CHAPTER n | TITLE   ## n.m Section   ### n.m.k Subsection   - bullet
 @@TITLECASE: BidirFlow: Real-Time, Fixed-Memory Detection of Wash Trading and Circular Money Flows in Transaction Streams
 
 @@GUIDE: Prof. Jafar Ali Ibrahim S | Associate Professor Grade 1
+@@HOD: Dr. Boominathan Perumal
 
 @@TEAM
 23BCE2209 | Sidharth Monangi
