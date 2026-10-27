@@ -22,12 +22,37 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_TAB_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
+from docx.text.paragraph import Paragraph
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 FONT = "Times New Roman"
 TEXT_W = 15.7          # cm between margins
 BULLET_NUM_ID = 90
+MAX_FIG_H = 11.5       # cm: two figures with captions fit on one page
+SHORT_TABLE_ROWS = 15  # tables up to this many rows are kept on one page
+
+# schema order of the property elements this script inserts (Word rejects out-of-order children)
+TRPR_AFTER_CANTSPLIT = ("trHeight", "tblHeader", "tblCellSpacing", "jc", "hidden", "ins", "del", "trPrChange")
+TCPR_AFTER_NOWRAP = ("tcMar", "textDirection", "tcFitText", "vAlign", "hideMark", "headers", "cellIns", "cellDel",
+                     "cellMerge", "tcPrChange")
+TBLPR_AFTER_LAYOUT = ("tblCellMar", "tblLook", "tblCaption", "tblDescription", "tblPrChange")
+
+
+def insert_ordered(parent, tag, successors):
+    """Return parent's child <w:tag>, creating it before the first existing successor so the order stays valid."""
+    el = parent.find(qn("w:" + tag))
+    if el is not None:
+        return el
+    el = OxmlElement("w:" + tag)
+    for s in successors:
+        nxt = parent.find(qn("w:" + s))
+        if nxt is not None:
+            nxt.addprevious(el)
+            return el
+    parent.append(el)
+    return el
 
 
 # ----------------------------------------------------------------------------- content parsing
@@ -437,7 +462,13 @@ class Builder:
     def do_figure(self, val, ch):
         p = self.d.add_paragraph()
         fmt(p, align=WD_ALIGN_PARAGRAPH.CENTER, before=6, after=2, line=1.0, keep_next=True)
-        p.add_run().add_picture(os.path.join(ROOT, val["path"]), width=Cm(min(val["w"], TEXT_W)))
+        path = os.path.join(ROOT, val["path"])
+        w = min(val["w"], TEXT_W)
+        with Image.open(path) as im:
+            aspect = im.height / im.width
+        if w * aspect > MAX_FIG_H:      # a taller figure cannot share a page and leaves half-empty pages
+            w = MAX_FIG_H / aspect
+        p.add_run().add_picture(path, width=Cm(w))
         self.caption(val["label"], "Figure", val["caption"], keep_next=False)
 
     def table(self, rows, caption, label):
@@ -463,6 +494,13 @@ class Builder:
         th = OxmlElement("w:tblHeader")
         th.set(qn("w:val"), "true")
         trpr.append(th)
+        # rows never split across pages, and a short table stays on one page instead of leaving a row behind
+        for i, row in enumerate(t.rows):
+            insert_ordered(row._tr.get_or_add_trPr(), "cantSplit", TRPR_AFTER_CANTSPLIT)
+            if len(rows) <= SHORT_TABLE_ROWS and i < len(rows) - 1:
+                for cell in row.cells:
+                    for cp in cell.paragraphs:
+                        cp.paragraph_format.keep_with_next = True
         spacer = self.d.add_paragraph()
         fmt(spacer, after=4, line=1.0)
 
@@ -618,12 +656,12 @@ def fill_template(document, content, b):
     replace_in_paragraph(tp, "<Title of the Project>", title)
     tp.paragraph_format.line_spacing = 1.5          # template: Times New Roman 18, Bold, Upper Case, Line spacing 1.5
     delete(find("(Times New Roman 18, Bold, Upper Case"))
-    # a three-line title at 1.5 spacing pushes the date onto a second page: drop three of the blank lines
+    # a three-line title at 1.5 spacing pushes the date onto a second page: drop two of the blank lines
     paras = document.paragraphs
     ti = next(i for i, p in enumerate(paras) if p._p is tp._p)
     sup = next(i for i, p in enumerate(paras) if "Under the Supervision of" in p.text)
     logo = next(i for i, p in enumerate(paras) if i > sup and p._p.xpath(".//w:drawing"))
-    blanks = [paras[k] for k in (ti + 1, sup - 1, logo - 1) if not paras[k].text.strip() and not paras[k]._p.xpath(".//w:drawing")]
+    blanks = [paras[k] for k in (ti + 1, logo - 1) if not paras[k].text.strip() and not paras[k]._p.xpath(".//w:drawing")]
     for p in blanks:
         delete(p)
     paras = document.paragraphs
@@ -809,6 +847,69 @@ def fill_lists(document, b, pages):
     delete(sample)
 
 
+def tidy_layout(document):
+    """Remove the causes of blank and near-empty pages in the filled template."""
+    body = document.element.body
+
+    def text(el):
+        return "".join(e.text or "" for e in el.iter(qn("w:t"))).strip()
+
+    def is_blank(el):
+        return el.tag == qn("w:p") and not text(el) and el.find(".//" + qn("w:drawing")) is None \
+            and el.find(".//" + qn("w:sectPr")) is None and el.find(".//" + qn("w:br")) is None
+
+    # a paragraph holding only a page break, after a list that fills its page, starts an empty page:
+    # drop it and the blank lines before it, and start the next heading on a new page instead
+    for el in list(body.iterchildren()):
+        if el.tag != qn("w:p") or text(el) or el.find(".//" + qn("w:sectPr")) is not None:
+            continue
+        if not any(b.get(qn("w:type")) == "page" for b in el.iter(qn("w:br"))):
+            continue
+        nxt = el.getnext()
+        while nxt is not None and is_blank(nxt):
+            nxt = nxt.getnext()
+        if nxt is None or nxt.tag != qn("w:p"):
+            continue
+        prev = el.getprevious()
+        while prev is not None and is_blank(prev):
+            p2 = prev.getprevious()
+            body.remove(prev)
+            prev = p2
+        nxt_par = Paragraph(nxt, document._body)
+        nxt_par.paragraph_format.page_break_before = True
+        body.remove(el)
+
+    # abbreviations: 33 entries fit on one page at single spacing
+    paras = document.paragraphs
+    start = next(i for i, p in enumerate(paras) if p.text.strip() == "List of Abbreviations")
+    for p in paras[start + 1:]:
+        if p.text.strip() == "Symbols and Notations":
+            break
+        if "\t" in p.text:
+            p.paragraph_format.line_spacing = 1.0
+            p.paragraph_format.space_before = Pt(0)      # the copied template line carries 9 pt above each entry
+            p.paragraph_format.space_after = Pt(4)
+
+    # title page: register numbers and names must stay on one line in any viewer
+    t = document.tables[0]
+    tbl = t._tbl
+    widths = (2300, 4700)                                       # twips: 4.1 cm and 8.3 cm
+    tblpr = tbl.tblPr
+    insert_ordered(tblpr, "tblLayout", TBLPR_AFTER_LAYOUT).set(qn("w:type"), "fixed")
+    tw = tblpr.find(qn("w:tblW"))
+    tw.set(qn("w:w"), str(sum(widths)))
+    tw.set(qn("w:type"), "dxa")
+    for gc, w in zip(tbl.tblGrid.findall(qn("w:gridCol")), widths):
+        gc.set(qn("w:w"), str(w))
+    for row in t.rows:
+        for cell, w in zip(row.cells, widths):
+            tcpr = cell._tc.get_or_add_tcPr()
+            tcw = tcpr.find(qn("w:tcW"))
+            tcw.set(qn("w:w"), str(w))
+            tcw.set(qn("w:type"), "dxa")
+            insert_ordered(tcpr, "noWrap", TCPR_AFTER_NOWRAP)
+
+
 def roman(n):
     vals = [(10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")]
     out = ""
@@ -843,6 +944,7 @@ def main():
     for ch in content["chapters"]:
         b.chapter(ch)
     fill_lists(document, b, pages)
+    tidy_layout(document)
     document.save(a.out)
     print(f"wrote {a.out}: {len(b.toc)} headings, {len(b.lof)} figures, {len(b.lot)} tables, {len(cites)} references")
 
