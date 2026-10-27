@@ -1,0 +1,254 @@
+BIDIRFLOW - THE WHOLE PROJECT, EXPLAINED SIMPLY
+================================================
+(Read this once tonight. Tomorrow, explain it in your own words, using the stories below.)
+
+
+1. THE PROBLEM, AS A STORY
+--------------------------
+Imagine a shop that wants to look popular. The owner gives Rs 100 to his friend, and the friend
+"buys" something and gives the Rs 100 back. Again and again. From outside it looks like lots of
+sales are happening, but really the same money is just going around in a circle. Nobody gained
+anything. That is fake activity.
+
+In finance this trick has names:
+  - Wash trading     - two accounts owned by the same person trade back and forth to fake volume
+                       or push a price.
+  - Round-tripping   - money is sent out and comes back, to fake revenue or hide where it came from.
+  - Layering         - money goes into an account and is immediately sent on (a "mule" account),
+                       to hide its trail.
+  - Circular trading - money goes around a loop: A -> B -> C -> A.
+
+All four have ONE thing in common:  THE MONEY COMES BACK.
+
+
+2. WHY IT IS HARD
+-----------------
+To catch it, you would want to remember, for every pair of people who ever sent money to each
+other, how much went each way. On a real payment system that list never stops growing.
+In just 12 hours of Ethereum data (only 5 coins) there were 409,411 different pairs.
+After a week, a full list needed 185 MB and kept growing.
+
+Payment machines (bank switches, UPI, crypto nodes) have a FIXED amount of memory. They can't keep
+an ever-growing list. Old tools that DO fit in fixed memory only look at "who moves the most money",
+so they wrongly flag big honest one-way payments like salaries. Other tools look for sudden bursts,
+but a patient cheater never bursts.
+
+So we need: fixed memory + live speed + catches money that comes back.
+
+
+3. OUR BIG IDEA (THE ONE LINE TO REMEMBER)
+------------------------------------------
+For two people A and B:
+    total money  = what went A->B  +  what came back B->A
+    net money    = what went A->B  -  what came back B->A
+
+    MONEY THAT CAME BACK  =  TOTAL  -  |NET|
+
+  Example: A sends B Rs 100, B sends back Rs 90.
+           Total = 190, Net = 10, so money that came back = 190 - 10 = 180  (that's 90 each way).
+  Example: A pays B a salary of Rs 1,00,000 and nothing comes back.
+           Total = 1,00,000, Net = 1,00,000, so money that came back = 0  -> not suspicious.
+
+Why this is clever: "total" and "net" are both just SUMS (keep adding numbers). Sums can be kept
+in a small, fixed-size table. So we never need the giant list.
+
+
+4. THE TOOLS, EXPLAINED LIKE TOYS
+---------------------------------
+4.1 The "sketch" = a box of counters
+    Think of a cupboard with 5 shelves, and each shelf has a row of small boxes (counters).
+    When A and B trade, a rule (a "hash") picks one box on each shelf for the pair "A-B" and we
+    add the amount into those boxes. Every pair always gets the same boxes.
+    The cupboard NEVER gets bigger, no matter how many people trade.
+
+    Problem: sometimes two different pairs land in the same box (a "collision"), so a box can hold
+    a bit extra. That's why we use 5 shelves:
+
+4.2 Count-Min Sketch (for the TOTAL)
+    We add amounts. Collisions can only ADD extra, never remove. So among the 5 shelves we take
+    the SMALLEST box - it's the one with the least extra. That gives the total.
+
+4.3 Count-Sketch (for the NET)
+    Here A->B money is added as +, B->A money as -. Each shelf also flips a coin (+ or -) for each
+    pair, so other pairs' collisions are sometimes added and sometimes subtracted - they cancel out.
+    We take the MIDDLE value (median) of the 5 shelves. That gives the net.
+
+4.4 Matched-Volume Sketch (our invention)
+    Use both cupboards with the same key:  money that came back = total - |net|.
+    We can even say how wrong we might be: there is a maths formula for the maximum error, so every
+    alert comes with its own error limit.
+
+4.5 Forgetting old stuff (time decay)
+    Recent activity matters more. Old amounts slowly fade (half of their weight every hour on the
+    dashboard). This costs nothing and memory still never grows.
+
+4.6 "Is this real or just noise?" (p-value)
+    We ask the cupboard about pairs that NEVER traded. Whatever it answers is pure noise.
+    If a real pair's score is bigger than almost all noise answers, it's real.
+    "p < 0.001" means less than 1 in 1,000 chance it's just noise.
+
+4.7 The wash score (how suspicious a pair is)
+    score = (number of round trips) x (how much came back)^4
+    - Many round trips AND almost all money coming back  -> very high score.
+    - Example: 90% came back -> 0.9^4 = 0.66;  70% came back -> 0.7^4 = 0.24 (punished hard).
+    - We measure "how much came back" on the LOG of the amount, counted in tiny micro-dollars,
+      so a $2 cheater is not hidden by a $10 million whale transfer landing in the same box.
+
+4.8 Remembering only the top suspects (candidate store)
+    We keep names (addresses) only for the top 4,096 suspicious pairs and accounts. Everyone else is
+    just numbers in the cupboard. So memory stays at about 32 MB forever.
+
+4.9 Pass-through (layering)
+    Same trick, but per account: money in vs money out. If almost everything that came in went out
+    again, it's a pass-through account.
+
+4.10 Finding circles (rings A -> B -> C -> A)
+    In a ring, each step is one-way, so the pair trick can't see it. We:
+      1. take the top suspicious accounts,
+      2. read from the cupboards how much each sent to each other,
+      3. cut each arrow to what the sender really sent out and the receiver really received,
+      4. throw away arrows that are weaker than noise,
+      5. search for loops of 3 to 5 accounts,
+      6. rank loops by their weakest link,
+      7. double-check every arrow in a second, separately-hashed cupboard (removes fake loops).
+
+4.11 Self-trades: someone trading with themselves is counted in a small extra cupboard.
+
+4.12 Hardware: we also wrote the cupboard as a computer chip design (Verilog, for an FPGA).
+     In simulation it does 75 million updates every second, and matched our software exactly.
+     (It has been simulated and designed, not yet run on a physical board.)
+
+
+5. HOW WE PROVED IT WORKS
+-------------------------
+- Real data: 849,118 real Ethereum transfers (12 hours, USD 61 billion, 5 coins).
+- Ethereum has no answer key saying who cheated, so we PLANTED fake cheaters (60 wash pairs and
+  30 rings) using real-looking amounts, then checked how many BidirFlow finds.
+    Our score: 0.963      Exact method with unlimited memory: 0.981
+    Old fixed-memory methods: 0.009 and 0.000      (all at the same memory)
+  -> almost as good as unlimited memory, and far better than the old tools.
+- Rings found: 88%, with no fake rings.
+- Speed: 212,687 transfers per second on one CPU core (Ethereum makes about 20 per second).
+- Memory: always about 32 MB. The exact method grew to 185 MB in a week.
+- Fair testing: a week we never looked at while building it (0.90), and a window where we wrote
+  the pass marks down BEFORE running it (0.94, all 5 pass marks met).
+- REAL cheaters: on two real exchanges (EtherDelta, IDEX) with real labelled wash trades from a
+  published study, we scored 0.716 and 0.702 - nearly the same as the exact method (0.724, 0.709).
+- Works on another blockchain too (Polygon: 0.952).
+- Honest limit: it does NOT help for bank laundering where money passes only once (IBM AMLworld).
+  It is built for money that comes back again and again.
+
+
+6. THE WEBSITE (DASHBOARD) - WHAT EACH PART MEANS
+-------------------------------------------------
+Start it by double-clicking START_DEMO.bat (or START_DEMO_OFFLINE.bat if there's no internet).
+It opens http://localhost:8768 by itself.
+
+6.1 Top bar
+    "BidirFlow Monitor"  - the name.
+    Green badge "LIVE - Ethereum mainnet + planted demo cases"
+        LIVE = reading real Ethereum right now. "planted demo cases" = we add 3 fake wash pairs and
+        2 fake rings into the real blocks, so there is always a known cheater to show.
+    "decay half-life 60 min" - old activity loses half its weight every hour.
+    Checkbox "hide smart contracts" - hides exchange robots and trading pools (they send money
+        both ways by design and would fill the tables). Untick it once to show why we hide them.
+
+6.2 Ask BidirFlow box
+    Type or paste: a wallet address, two addresses, a transaction id, or a question like
+    "top 5 wash pairs in USDT over $1k". It answers with a verdict:
+        HIGH   - strong signs of wash trading or a confirmed circle
+        MEDIUM - some signs
+        INFO   - a smart contract or a big service wallet (normal to move money both ways)
+        LOW    - money mostly goes one way
+    It shows the reasons, the other accounts involved, and the latest real transfers with links to
+    Etherscan (the public blockchain website). The answer is checked against the EXACT real
+    transfers of that address, not only the cupboard.
+    Checkbox "answer with qwen2.5:7b" - a free AI running on this laptop rewrites the answer in plain
+        English. It only repeats our checks; it does not detect anything itself. Optional.
+    Quick buttons below the box run common questions in one click.
+
+6.3 The number cards (top row)
+    latest block processed     - the newest Ethereum block we have read (a new one every ~12 s).
+    transfers processed        - how many transfers we have handled since starting.
+    chain arrival rate         - how many transfers per second Ethereum is producing (about 20).
+    detector speed             - how fast BidirFlow could go (hundreds of thousands per second).
+    memory (fixed, all tiers)  - about 32 MiB, and it never grows.
+    processing time            - milliseconds to handle the last block (a few ms).
+    Line to say: "It is thousands of times faster than the chain, in fixed memory."
+
+6.4 Per-block load chart
+    Each bar/point is one block: how many transfers it had, and how long we took. Shows it keeps up.
+
+6.5 Reciprocal pairs - possible wash trading (left table)
+    ACCOUNT A / ACCOUNT B  - the two wallets (click an address for Etherscan, "?" to ask about it).
+    "planted" tag          - one of our known fake cheaters.
+    TOKEN                  - which coin (USDT, USDC, WETH, DAI, WBTC).
+    ROUND TRIPS            - how many times money went and came back.
+    BALANCE                - how much came back (100% = all of it).
+    MATCHED R              - the money that went both ways, in dollars.
+    A->B / B->A bar        - the two directions side by side.
+    p                      - chance it's just noise ("<0.001" = real).
+    Line to say: "Out of hundreds of thousands of real pairs, our three planted cheaters are at the
+    top, and real pairs below have very few round trips."
+    (Some real pairs show $0 matched: they are tiny transfers the dollar counter can't separate from
+    noise, but the round-trip and balance counters still see them.)
+
+6.6 Pass-through accounts - possible layering (right table)
+    ACCOUNT      - one wallet.   PASSES - how many times money came in and went straight out.
+    MATCHED P    - money passed through, in dollars.
+    IN / OUT bar - red = in, blue = out; equal bars = everything passed through.
+    Planted wash traders also appear here, because money going back and forth also looks like
+    in-and-out. Real rows are often exchange deposit wallets (normal behaviour).
+
+6.7 Circular flows - possible round-tripping rings (bottom table)
+    CYCLE       - the loop of accounts, e.g. A -> B -> C -> D -> A.
+    TOKEN       - the coin.   LENGTH - how many accounts (3 to 5).
+    BOTTLENECK  - the weakest link in dollars (the most money that could have gone all the way round).
+    "planted" rows are our fake rings; unmarked rows are real loops found on Ethereum.
+    Found from the cupboards alone - we never stored the whole money graph.
+
+
+7. THE DEMO, STEP BY STEP (about 5 minutes)
+-------------------------------------------
+  1. Point at the top cards: live block, fixed 32 MB, a few ms per block.
+  2. Left table: the planted pairs are on top. Explain round trips, balance, p.
+  3. Untick "hide smart contracts": tables fill with pools and robots -> that's why we filter.
+     Tick it again.
+  4. Right table: pass-through accounts. Bottom table: circular flows.
+  5. Ask box: paste a planted address (printed in the black START_DEMO window) -> HIGH with reasons.
+  6. Click "?" next to an exchange or pool -> INFO: "a service account, not flagged".
+  7. Type: top 5 wash pairs in USDT over $1k
+  8. (Optional) tick "answer with qwen2.5:7b" and ask "is anyone wash trading right now?"
+     Ask one question before the panel arrives so the AI is already loaded.
+  If the internet fails: START_DEMO_OFFLINE.bat - same website on recorded data.
+
+
+8. THE CODE IN ONE BREATH
+-------------------------
+  hashing.py   - turns addresses into keys and directions into + / -.
+  sketches.py  - the cupboards (Count-Min, Count-Sketch, Matched-Volume Sketch, decay, error limit).
+  detector.py  - the brain: 6 cupboards, wash score, pass-through, top-K lists, rings, p-values.
+  ethereum.py  - reads live Ethereum from a free public server, prices from Chainlink.
+  query.py     - the Ask box (understands addresses and questions, gives the verdict).
+  history.py   - fetches the exact real transfers of one address to double-check.
+  assistant.py - the optional local AI that writes the answer in plain English.
+  inject.py    - plants the known fake cheaters.
+  baselines.py / metrics.py - the old methods we compare with, and the scoring.
+  dashboard/server.py + index.html - the website.
+  experiments/ - all the tests and results.     hw/ - the chip (FPGA) version.
+  tests/ - 23 automatic tests, all pass.
+
+
+9. QUESTIONS THEY MAY ASK - SIMPLE ANSWERS
+------------------------------------------
+  Why not just store everything?   It grows forever; payment machines have fixed memory.
+  What's a sketch?                 A fixed cupboard of counters; small, provable errors.
+  Isn't planting cheating?         Ethereum has no answer key; we plant realistic cases AND we
+                                   tested on real labelled cheaters from two exchanges.
+  Why the power of 4?              So pairs where money doesn't fully come back drop sharply.
+  Why do old tools fail?           They look for biggest money or sudden bursts; cheaters are steady.
+  Is a HIGH proof of fraud?        No - it's a lead for an investigator, with evidence.
+  What's new / patented?           Total minus |net| with two sketches on one key, the wash score,
+                                   and finding rings from the sketches alone, in fixed memory.
+  What can't it do?                Bank laundering where money passes only once; tiny amounts are
+                                   the hardest case.
