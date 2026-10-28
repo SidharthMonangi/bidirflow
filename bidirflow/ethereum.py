@@ -8,6 +8,7 @@ CSV file (for reproducible experiments) and live polling of new blocks.
 
 import csv
 import gzip
+import http.client
 import json
 import os
 import threading
@@ -69,7 +70,8 @@ class RPC:
                 if "error" in out:
                     raise RuntimeError(out["error"])
                 return out["result"]
-            except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError) as e:
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError,
+                    json.JSONDecodeError) as e:      # HTTPException: e.g. a reply cut off mid-way (IncompleteRead)
                 if attempt == retries - 1:
                     raise RuntimeError(f"RPC {method} failed: {e}") from e
                 self._failover()
@@ -91,7 +93,8 @@ class RPC:
                     raise RuntimeError(out.get("error", out))
                 res = {o["id"]: o.get("result") for o in out}
                 return [res.get(i) for i in range(len(calls))]
-            except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError, RuntimeError) as e:
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError,
+                    json.JSONDecodeError, RuntimeError) as e:
                 if attempt == retries - 1:
                     raise RuntimeError(f"RPC batch failed: {e}") from e
                 self._failover()
@@ -252,7 +255,18 @@ class ContractCache:
         tmp = f"{self.path}.{os.getpid()}.tmp"
         with open(tmp, "w") as fh:
             json.dump(disk, fh)
-        os.replace(tmp, self.path)
+        # on Windows the replace fails while another process is reading the file; the cache is only an
+        # optimisation, so retry briefly and otherwise keep the results in memory until the next save
+        for attempt in range(5):
+            try:
+                os.replace(tmp, self.path)
+                return
+            except PermissionError:
+                time.sleep(0.2 * (attempt + 1))
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
 
     def check(self, addresses, budget=40, chunk=100):
         """Looks up up to `budget` unknown addresses (batched eth_getCode). Thread-safe."""

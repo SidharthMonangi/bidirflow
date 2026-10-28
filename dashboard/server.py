@@ -50,9 +50,13 @@ class State:
         self.replay_pos = 0        # rows of the replay batch processed so far
 
 
-def ingest_live(st, rpc, warm_blocks, planter=None):
+def ingest_live(st, rpc, warm_blocks, planter=None, resume_from=None):
     plant = planter.plant if planter else (lambda rows, b0, b1: rows)
-    head = rpc.block_number() - 1
+    if resume_from is not None:            # restart after a network error: carry on from the next block
+        head, warm_blocks = resume_from - 1, 0
+    else:
+        head = rpc.block_number() - 1
+        st.t_origin = head - warm_blocks + 1
     if warm_blocks:
         print(f"warming up with the last {warm_blocks} blocks ...", flush=True)
         st.prices = usd_prices(rpc)
@@ -67,7 +71,7 @@ def ingest_live(st, rpc, warm_blocks, planter=None):
     for (b0, b1), rows, prices in live_blocks(rpc, start_block=head + 1):
         st.prices = prices
         rows = plant(rows, b0, b1)
-        batch = rows_to_batch(rows, t_origin=head - warm_blocks + 1)
+        batch = rows_to_batch(rows, t_origin=st.t_origin)
         ms = 0.0
         if batch is not None:
             with st.lock:
@@ -273,14 +277,23 @@ def main():
     assistant = Assistant(engine)
 
     def run_ingest():
-        try:
-            if a.replay:
+        if a.replay:
+            try:
                 ingest_replay(st, replay_batch, a.speed)
-            else:
-                ingest_live(st, rpc, a.warm_blocks, planter)
-        except Exception as e:
-            st.error = f"ingest stopped: {type(e).__name__}: {e}"
-            raise
+            except Exception as e:
+                st.error = f"ingest stopped: {type(e).__name__}: {e}"
+                raise
+            return
+        resume = None
+        while True:                            # live: a dropped connection pauses the stream, it does not end it
+            try:
+                ingest_live(st, rpc, a.warm_blocks, planter, resume_from=resume)
+            except Exception as e:
+                st.error = f"node connection lost ({type(e).__name__}); reconnecting in 10 s"
+                print(st.error, flush=True)
+                time.sleep(10)
+                st.error = None
+                resume = (st.head_block + 1) if st.head_block else None
 
     threading.Thread(target=run_ingest, daemon=True).start()
     threading.Thread(target=snapshot_loop, args=(st, contracts), daemon=True).start()
