@@ -896,28 +896,8 @@ def s_conclusion(s, d):
 
 def s_outcome(s):
     set_title(s, "Outcome Achieved")
-    clear_body(s)
-    card(s, X0, Y0, 6.6, 3.9)
-    textbox(s, X0 + 0.3, Y0 + 0.2, 6.0, 3.5, [
-        {"runs": "Patent — Indian Patent Office", "size": 20, "bold": True, "color": NAVY, "space_after": 10},
-        {"runs": [("Status: ", {"bold": True}), ("<<Filed on __-10-2026 · Application No. __________>>", {"highlight": True})],
-         "size": 15, "space_after": 8},
-        {"runs": [("Title: ", {"bold": True}),
-                  ("System and method for bounded-memory real-time detection of reciprocal, pass-through and circular "
-                   "value flows in a transaction stream", {})], "size": 15, "space_after": 8},
-        {"runs": [("Applicant: ", {"bold": True}), ("<<VIT / inventors, per VIT IPR policy>>", {"highlight": True})],
-         "size": 15, "space_after": 8},
-        {"runs": [("Next: ", {"bold": True}), ("research paper to a Scopus-indexed venue after filing (draft ready)", {})],
-         "size": 15}])
-    ph = card(s, 7.45, Y0, 5.28, 3.9, fill=WHITE, line_color=GREY)
-    ph.line.dash_style = 4
-    textbox(s, 7.6, Y0, 4.98, 3.9, [{"runs": "<<Insert filing receipt / CBR screenshot>>", "size": 15,
-                                     "color": MUTED, "align": PP_ALIGN.CENTER}], anchor=MSO_ANCHOR.MIDDLE)
-    textbox(s, X0, Y0 + 4.2, XW, 0.9, [
-        {"runs": [("Outcome proof to be uploaded on or before 27 Oct 2026 in the given link ", {"color": RED}),
-                  ("https://forms.gle/B9B71VPy5b9bZ9dJ8", {"color": RGBColor(0x05, 0x63, 0xC1)})], "size": 16}])
-    notes(s, "Replace the highlighted fields and the screenshot box once the application number is issued. If "
-             "only a provisional application is filed, say 'Provisional application filed'.")
+    clear_body(s)                  # left blank on purpose: the team fills in the outcome
+    notes(s, "Outcome slide left blank; add the outcome and its proof here.")
 
 
 REFS = [
